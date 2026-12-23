@@ -216,5 +216,6 @@ VERIFIED on the Galaxy A55 over Wi-Fi: sound played (22:32), text PC -> phone (2
 
 Android closes an app's sockets about 5 s after another app comes to the front ("Software caused
 connection abort", 22:31:10), which breaks pasting on the phone. `SessionService`, a foreground service
-with a notification, is meant to prevent that; while away the host is asked for 1 fps, and the session
-ends after 10 minutes. This part is NOT yet tested on a phone.
+with a notification, prevents that; while away the host is asked for 1 fps, and the session ends after
+10 minutes. VERIFIED on Wi-Fi: 14 s in another app (22:42:26-22:42:40) on one connection, picture back
+1.3 s after returning and at 27 fps again. Not tested: the 10 minute limit, and mobile data.
