@@ -1,0 +1,212 @@
+# Builds Ultra Remote for Windows (the renamed RustDesk in rustdesk/) as one self-contained program.
+# Follows the x86_64 job of rustdesk/.github/workflows/flutter-build.yml, with the same tool versions
+# and checksums. Not signed. Runs only when started by hand, because it uses the account's Actions minutes.
+name: Build Windows program
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows
+
+env:
+  VERSION: "1.5.5"
+  RUST_VERSION: "1.75"
+  LLVM_VERSION: "15.0.6"
+  FLUTTER_VERSION: "3.24.5"
+  VCPKG_COMMIT_ID: "9e593bb18ea69cc5095e012465dcd675a822ed0d"
+  TRIPLET: x64-windows-static
+
+defaults:
+  run:
+    working-directory: rustdesk
+
+jobs:
+  bridge:
+    name: Generate Rust/Flutter bridge
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - name: Install prerequisites
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y clang cmake curl gcc git g++ libclang-dev libgtk-3-dev llvm-dev nasm ninja-build pkg-config wget
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: rustfmt
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version: "3.22.3"
+      - name: Install bridge generator
+        run: |
+          cargo install cargo-expand --version 1.0.95 --locked
+          cargo install flutter_rust_bridge_codegen --version 1.80.1 --features "uuid" --locked
+          sed -i -e 's/extended_text: 14.0.0/extended_text: 13.0.0/g' flutter/pubspec.yaml
+          git apply --directory=rustdesk .github/patches/flutter_3.22_bridge_pubspec.lock.diff
+          cd flutter && flutter pub get --enforce-lockfile
+      - name: Generate bridge
+        run: ~/.cargo/bin/flutter_rust_bridge_codegen --rust-input ./src/flutter_ffi.rs --dart-output ./flutter/lib/generated_bridge.dart --c-output ./flutter/macos/Runner/bridge_generated.h
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: bridge
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            rustdesk/src/bridge_generated.rs
+            rustdesk/src/bridge_generated.io.rs
+            rustdesk/flutter/lib/generated_bridge.dart
+            rustdesk/flutter/lib/generated_bridge.freezed.dart
+
+  libraries:
+    name: Build video and audio libraries
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: C:\vcpkg-ur\installed
+          key: vcpkg-${{ env.TRIPLET }}-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('rustdesk/vcpkg.json', 'rustdesk/res/vcpkg/**') }}
+      - name: Build libraries
+        if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          VCPKG_ROOT: C:/vcpkg-ur
+          VCPKG_DEFAULT_HOST_TRIPLET: ${{ env.TRIPLET }}
+          VCPKG_BINARY_SOURCES: clear
+          VCPKG_DISABLE_METRICS: "1"
+        run: |
+          git clone --quiet https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" checkout --quiet "$VCPKG_COMMIT_ID"
+          (cd "$VCPKG_ROOT" && cmd //c "bootstrap-vcpkg.bat -disableMetrics")
+          if ! "$VCPKG_ROOT/vcpkg" install --triplet "$TRIPLET" --x-install-root="$VCPKG_ROOT/installed"; then
+            find "$VCPKG_ROOT/buildtrees" -name "*-err.log" -size +0 -print -exec tail -n 40 {} \;
+            exit 1
+          fi
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: C:\vcpkg-ur\installed
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  build:
+    name: Build UltraRemote.exe
+    needs: [bridge, libraries]
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      VCPKG_ROOT: C:\vcpkg-ur
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: bridge
+          path: rustdesk
+      - uses: actions/cache/restore@v4
+        with:
+          path: C:\vcpkg-ur\installed
+          key: vcpkg-${{ env.TRIPLET }}-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('rustdesk/vcpkg.json', 'rustdesk/res/vcpkg/**') }}
+          fail-on-cache-miss: true
+      - uses: KyleMayes/install-llvm-action@ebc0426251bc40c7cd31162802432c68818ab8f0 # v2.0.9
+        with:
+          version: ${{ env.LLVM_VERSION }}
+      - uses: subosito/flutter-action@2783a3f08e1baf891508463f8c6653c258246225 # v2.12.0
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          architecture: x64
+      - name: Use RustDesk's Flutter engine
+        run: |
+          $ErrorActionPreference = 'Stop'
+          flutter precache --windows
+          $root = Split-Path (Split-Path (Get-Command flutter).Source)
+          Invoke-WebRequest -Uri https://github.com/rustdesk/engine/releases/download/main/windows-x64-release.zip -OutFile $env:RUNNER_TEMP\engine.zip
+          if ((Get-FileHash $env:RUNNER_TEMP\engine.zip -Algorithm SHA256).Hash -ne 'ec8cabf36ee4ff24c8d98de25b00e70781eb03876265aee84d0fe554a110036e') { throw 'engine: SHA-256 mismatch' }
+          Expand-Archive $env:RUNNER_TEMP\engine.zip -DestinationPath $env:RUNNER_TEMP\engine
+          Move-Item -Force $env:RUNNER_TEMP\engine\* "$root\bin\cache\artifacts\engine\windows-x64-release\"
+      - name: Patch Flutter
+        shell: bash
+        run: |
+          patch="$PWD/.github/patches/flutter_3.24.4_dropdown_menu_enableFilter.diff"
+          cd "$(dirname "$(dirname "$(which flutter)")")"
+          git apply "$patch"
+      - name: Get Flutter packages
+        working-directory: rustdesk/flutter
+        run: flutter pub get --enforce-lockfile
+      - uses: dtolnay/rust-toolchain@e97e2d8cc328f1b50210efc529dca0028893a2d9 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: x86_64-pc-windows-msvc
+          components: rustfmt
+      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2
+        with:
+          workspaces: rustdesk
+          cache-on-failure: true
+      - name: Build program
+        run: |
+          python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Move-Item .\flutter\build\windows\x64\runner\Release .\dist
+          # The single-file program unpacks to %LOCALAPPDATA%\<name of this exe>. Under its old name it
+          # would share, and overwrite, the folder of an original RustDesk on the same PC.
+          Rename-Item .\dist\rustdesk.exe UltraRemote.exe
+      - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
+      - name: Build privacy-mode window
+        run: |
+          git clone --quiet https://github.com/rustdesk-org/RustDeskTempTopMostWindow $env:RUNNER_TEMP\topmost
+          Set-Location $env:RUNNER_TEMP\topmost
+          git checkout --quiet ecd8d6a139eee76845ea66423fb739af450fda90
+          msbuild WindowInjection/WindowInjection.vcxproj -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Copy-Item WindowInjection\x64\Release\WindowInjection.dll "$env:GITHUB_WORKSPACE\rustdesk\dist"
+      - name: Add display and printer drivers
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Get-Zip($url, $sha) {
+            $zip = Join-Path $env:RUNNER_TEMP (Split-Path $url -Leaf)
+            Invoke-WebRequest -Uri $url -OutFile $zip
+            if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $sha) { throw "${url}: SHA-256 mismatch" }
+            Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP\drivers -Force
+          }
+          Get-Zip https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip 629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51
+          Get-Zip https://github.com/rustdesk/hbb_common/releases/download/driver/rustdesk_printer_driver_v4-1.4.zip c4cf4d3b48c4d9079b243edc43bb1db03b076282bc259c9f49883e9db20fa8b5
+          Get-Zip https://github.com/rustdesk/hbb_common/releases/download/driver/printer_driver_adapter.zip e90e5d52c8807b4c6293c78a52479338715e0bf396b1b34802777b8c452e6781
+          $d = "$env:RUNNER_TEMP\drivers"
+          Remove-Item -Recurse "$d\usbmmidd_v2\Win32"
+          Remove-Item "$d\usbmmidd_v2\deviceinstaller64.exe", "$d\usbmmidd_v2\deviceinstaller.exe", "$d\usbmmidd_v2\usbmmidd.bat"
+          Move-Item "$d\usbmmidd_v2" .\dist
+          New-Item -ItemType Directory .\dist\drivers | Out-Null
+          Move-Item "$d\rustdesk_printer_driver_v4-1.4" .\dist\drivers\RustDeskPrinterDriver
+          Move-Item "$d\printer_driver_adapter.dll" .\dist
+      - name: Pack into one file
+        shell: bash
+        run: |
+          res=$(find flutter/build -name Runner.res | head -1)
+          [ -n "$res" ] && cp "$res" libs/portable/Runner.res
+          sed -i '/dpiAware/d' res/manifest.xml
+          mkdir -p output
+          cd libs/portable
+          pip3 install --only-binary=:all: --require-hashes -r ../../.github/requirements/portable-pack.txt
+          python3 ./generate.py -f ../../dist/ -o . -e ../../dist/UltraRemote.exe
+          cd ../..
+          cp target/release/rustdesk-portable-packer.exe "output/UltraRemote-$VERSION-x86_64.exe"
+          cd output && sha256sum *.exe | tee SHA256SUMS.txt && ls -l
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: UltraRemote-windows
+          path: rustdesk/output
+          if-no-files-found: error
+          retention-days: 14
