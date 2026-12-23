@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
+import net.ultraremote.app.chat.Chat
+import net.ultraremote.app.chat.ChatLine
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
@@ -162,6 +164,19 @@ class RustDeskProtocolEngine(
 
     override fun stopRecording() = recorder.stop()
 
+    private val conversation = Chat()
+    override val chat = conversation.lines
+    /** One consumer, so messages leave in the order they were written. */
+    private val toSay = Channel<ChatLine>(Channel.UNLIMITED)
+
+    init {
+        io.launch { for (line in toSay) if (session?.say(line.text) != true) conversation.failed(line.id) }
+    }
+
+    override fun say(text: String) {
+        conversation.add(fromPc = false, text)?.let { toSay.trySend(it) }
+    }
+
     private val copied = Channel<String>(Channel.CONFLATED)
     override val copiedOnPc = copied.receiveAsFlow()
 
@@ -272,6 +287,7 @@ class RustDeskProtocolEngine(
                     recorder.sound(ev.packet)
                     player.submit(ev.packet)
                 }
+                is RustDeskSession.Event.Said -> conversation.add(fromPc = true, ev.text)
                 is RustDeskSession.Event.Copied -> copied.trySend(ev.text)
                 is RustDeskSession.Event.Rejected ->
                     _status.value = SessionStatus(SessionState.FAILED, message = "The PC refused the connection: ${ev.reason}")

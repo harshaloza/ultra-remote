@@ -24,18 +24,20 @@ import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
+import net.ultraremote.app.chat.ChatWatch
 import net.ultraremote.app.files.PhoneStorage
 import net.ultraremote.app.files.SaveTarget
 import net.ultraremote.app.files.TransferState
 import net.ultraremote.app.record.RecordingEnd
+import net.ultraremote.app.service.ChatNotification
 import net.ultraremote.app.service.SessionService
 import net.ultraremote.app.session.SessionManager
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Something to tell the user. @param saved what it is about, when Android can open it. */
-class Notice(val text: String, val saved: Uri? = null)
+/** Something to tell the user. @param saved what it is about, when Android can open it. @param chat it is a message from the PC. */
+class Notice(val text: String, val saved: Uri? = null, val chat: Boolean = false)
 
 class RemoteViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -87,8 +89,10 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         else _notices.trySend(notice)
     }
 
+    private fun pcName() = status.value.hostName.ifBlank { "PC" }
+
     private fun nameNow(ending: String) =
-        "${status.value.hostName.ifBlank { "PC" }} ${SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date())}.$ending"
+        "${pcName()} ${SimpleDateFormat("yyyy-MM-dd HH.mm.ss", Locale.ROOT).format(Date())}.$ending"
 
     private var taken: Bitmap? = null
 
@@ -135,11 +139,27 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    val chat = session.chat
+    fun say(text: String) = session.say(text)
+
+    private val chatWatch = ChatWatch(
+        show = { tell(Notice("${pcName()}: ${it.text}", chat = true)) },
+        notify = { ChatNotification.show(getApplication(), status.value.hostName, it.text) },
+        clearNotification = { ChatNotification.clear(getApplication()) },
+    )
+    val unreadChat = chatWatch.unread
+    fun setChatOpen(open: Boolean) = chatWatch.setOpen(open)
+
+    init {
+        viewModelScope.launch { chat.collect(chatWatch::update) }
+    }
+
     private var awayTimer: Job? = null
 
     /** The user switched to another app, or came back. A session left behind ends by itself, after running transfers. */
     fun setAway(away: Boolean) {
         session.setAway(away)
+        chatWatch.setAway(away)
         awayTimer?.cancel()
         awayTimer = if (!away) null else viewModelScope.launch {
             delay(SessionService.AWAY_LIMIT_MINUTES * 60_000L)
@@ -168,6 +188,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() {
         leaving = true
+        ChatNotification.clear(getApplication())
         // viewModelScope is already cancelled here, so the socket must be closed from another scope.
         CoroutineScope(Dispatchers.IO).launch { session.disconnect() }
         super.onCleared()

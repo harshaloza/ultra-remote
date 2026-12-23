@@ -12,6 +12,8 @@ import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.SnackbarDuration
@@ -140,6 +142,11 @@ fun RemoteScreen(
     }
     var filesOpen by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var chatOpen by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    val unread by vm.unreadChat.collectAsStateWithLifecycle()
+    val openChat = { keyboardOpen = false; filesOpen = false; chatOpen = true }
+    LaunchedEffect(chatOpen) { vm.setChatOpen(chatOpen) }
     val recording by vm.recording.collectAsStateWithLifecycle()
     // Android 9 and older ask where to save, because an app may not choose for itself there.
     val placeForScreenshot = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { vm.saveScreenshot(it) }
@@ -147,17 +154,19 @@ fun RemoteScreen(
         if (it != null) vm.startRecording(it)
     }
     if (menuOpen && connected) SessionMenu(
-        status, vm, recording.active,
+        status, vm, recording.active, unread,
         onScreenshot = { vm.screenshot(placeForScreenshot::launch) },
         onRecord = { if (Build.VERSION.SDK_INT >= 29) vm.startRecording() else placeForRecording.launch(vm.recordingName()) },
+        onChat = openChat,
         onFiles = { keyboardOpen = false; filesOpen = true },
         onClose = { menuOpen = false },
     )
     val messages = remember { SnackbarHostState() }
     LaunchedEffect(vm) {
         vm.notices.collectLatest { notice ->
-            val answer = messages.showSnackbar(notice.text, notice.saved?.let { "Open" }, duration = SnackbarDuration.Long)
-            if (answer == SnackbarResult.ActionPerformed) runCatching {
+            val action = if (notice.chat) "Reply" else notice.saved?.let { "Open" }
+            val answer = messages.showSnackbar(notice.text.shortened(), action, duration = SnackbarDuration.Long)
+            if (answer == SnackbarResult.ActionPerformed) if (notice.chat) openChat() else runCatching {
                 context.startActivity(Intent(Intent.ACTION_VIEW, notice.saved).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             }.onFailure { messages.showSnackbar("No app on this phone can open it") }
         }
@@ -225,7 +234,7 @@ fun RemoteScreen(
                 vm.setSound(!sound)
                 if (!ConnectionManager.onMeteredNetwork()) settings.sound = !sound
             }
-            ToolbarButton(Icons.Filled.Tune, "More", enabled = connected) { menuOpen = true }
+            ToolbarButton(Icons.Filled.Tune, "More", enabled = connected, unread = unread) { menuOpen = true }
             ToolbarButton(Icons.Filled.PowerSettingsNew, "End") { if (files.busy) askToEnd = true else end() }
         }
         val bar = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
@@ -251,6 +260,11 @@ fun RemoteScreen(
     }
     // Drawn over the picture, which stays as it is underneath.
     if (filesOpen && connected) FilesScreen(vm, onClose = { filesOpen = false })
+    // Stays when the connection is lost, so what was said can still be read.
+    val lines by vm.chat.collectAsStateWithLifecycle()
+    if (chatOpen && (connected || lines.isNotEmpty())) ChatScreen(
+        status.hostName, lines, connected, draft, onDraft = { draft = it }, onSend = vm::say, onClose = { chatOpen = false },
+    )
 }
 
 /** @param covered pixels at the bottom hidden by the phone keyboard and key row. */
@@ -379,17 +393,22 @@ private fun RemotePicture(
 }
 
 @Composable
-private fun ToolbarButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun ToolbarButton(icon: ImageVector, label: String, enabled: Boolean = true, unread: Int = 0, onClick: () -> Unit) {
     TextButton(
         onClick = onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = label)
+            BadgedBox({
+                if (unread > 0) Badge(Modifier.semantics { contentDescription = "New messages: $unread" }) { Text("$unread") }
+            }) { Icon(icon, contentDescription = null) }
             Text(label, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
+
+/** A long message would fill the screen; the chat has all of it. */
+private fun String.shortened() = if (length <= 200) this else take(200).trimEnd() + "…"
 
 /** Shows that a recording runs, and stops it. */
 @Composable

@@ -6,6 +6,7 @@ import net.ultraremote.app.clipboard.ClipboardCodec
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.RemoteDisplay
 import net.ultraremote.app.domain.model.SessionOptions
+import net.ultraremote.app.proto.ChatMessage
 import net.ultraremote.app.proto.Clipboard
 import net.ultraremote.app.proto.FileTransfer
 import net.ultraremote.app.proto.ImageQuality
@@ -69,6 +70,7 @@ class RustDeskSession(
         /** Not data classes, so that logging an event can't print what it carries. */
         class Sound(val packet: ByteArray) : Event
         class Copied(val text: String) : Event
+        class Said(val text: String) : Event
         data class VideoFrame(val data: ByteArray, val key: Boolean, val ptsMs: Long, val codec: Codec) : Event
         data class Rejected(val reason: String) : Event
         data class Error(val reason: String) : Event
@@ -133,6 +135,7 @@ class RustDeskSession(
                                 else -> {}
                             }
                         }
+                        Misc.UnionCase.CHAT_MESSAGE -> onEvent(Event.Said(msg.misc.chatMessage.text))
                         Misc.UnionCase.AUDIO_FORMAT ->
                             onEvent(Event.SoundFormat(msg.misc.audioFormat.sampleRate, msg.misc.audioFormat.channels))
                         else -> {}
@@ -216,6 +219,10 @@ class RustDeskSession(
     fun setRecording(on: Boolean) {
         if (loggedIn) runCatching { send(misc { setClientRecordStatus(on) }) }
     }
+
+    /** @return false when it can't have reached the PC. The PC never confirms one that did. */
+    fun say(text: String): Boolean =
+        loggedIn && runCatching { send(misc { setChatMessage(ChatMessage.newBuilder().setText(text)) }) }.isSuccess
 
     /** Send mouse or keyboard input. A dead connection is reported by the read loop, not here. */
     fun sendInput(msg: Message) {

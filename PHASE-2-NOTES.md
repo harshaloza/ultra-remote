@@ -299,3 +299,14 @@ of 8 and 42 seconds, every picture readable, no holes, a second keyframe after 2
 apps. The PC was silent both times, so the sound in them is only filler.
 Not checked live: recorded sound, long recordings, a size change, switching apps while recording,
 Android 9 and older.
+
+## 2k. Chat
+
+- Plain text both ways in `Misc.chat_message` (`chat/`, `ui/remote/ChatScreen.kt`). The PC shows it in its connection
+  window, which stays open after the session when the last message has no answer.
+- The PC confirms nothing, so the app only says "Not sent" when sending failed, and never "delivered".
+- A message is shown with "Reply", as a notification in another app, or neither when the chat is open. Unread ones
+  are counted on "More".
+- Kept in memory for the session only, never logged. At most 4,000 characters a message and 500 messages.
+
+Checked: tests of order, unread counting and notifications; previews of the screens. Not checked live yet.

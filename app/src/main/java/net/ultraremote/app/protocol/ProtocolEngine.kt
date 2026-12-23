@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.view.Surface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import net.ultraremote.app.chat.ChatLine
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
@@ -41,6 +42,12 @@ interface ProtocolEngine {
 
     /** Put text copied on the phone on the PC's clipboard. */
     fun sendCopied(text: String)
+
+    /** What was said in this session, oldest first. */
+    val chat: StateFlow<List<ChatLine>>
+
+    /** Send a message to the person at the PC. */
+    fun say(text: String)
 
     val files: RemoteFiles
 

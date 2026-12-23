@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
@@ -33,8 +34,10 @@ fun SessionMenu(
     status: SessionStatus,
     vm: RemoteViewModel,
     recording: Boolean,
+    unread: Int,
     onScreenshot: () -> Unit,
     onRecord: () -> Unit,
+    onChat: () -> Unit,
     onFiles: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -86,6 +89,14 @@ fun SessionMenu(
 
             Heading("PC")
             val control = status.controlAllowed
+            Action(
+                Icons.AutoMirrored.Filled.Chat, "Chat",
+                note = when (unread) {
+                    0 -> "Write to the person at the PC"
+                    1 -> "1 new message"
+                    else -> "$unread new messages"
+                },
+            ) { onChat(); onClose() }
             Action(
                 Icons.Filled.Folder, "Files",
                 note = if (status.filesAllowed) "Send files to the PC or save its files here" else "Switched off in RustDesk on the PC",
