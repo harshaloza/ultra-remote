@@ -52,6 +52,26 @@ data class Transfer(
     val active get() = state == TransferState.WAITING || state == TransferState.RUNNING || state == TransferState.ASKING
 }
 
+/** What to tell the user about the change from [before] to [after], or null when it isn't worth a message. */
+fun transferNews(before: List<Transfer>, after: List<Transfer>): String? {
+    val old = before.associateBy { it.id }
+    val changed = after.firstOrNull { t -> old[t.id]?.let { it.state != t.state } ?: !t.active }
+    val change = when (changed?.state) {
+        TransferState.DONE -> if (changed.toPc) "${changed.name} is on the PC" else "${changed.name} is saved on this phone"
+        TransferState.FAILED -> "${changed.name} couldn't be copied"
+        TransferState.ASKING -> "The PC already has ${changed.name}"
+        else -> null
+    }
+    if (change != null) return change
+    val new = after.filter { it.id !in old && it.active }
+    val verb = if (new.firstOrNull()?.toPc == true) "Sending" else "Saving"
+    return when (new.size) {
+        0 -> null
+        1 -> "$verb ${new[0].name}"
+        else -> "$verb ${new.size} files"
+    }
+}
+
 data class FilesState(
     val connected: Boolean = false,
     /** Waiting for the connection or for a folder's contents. */

@@ -317,4 +317,20 @@ class FileTransferTest {
         assertFalse(main.hasFileTransfer())
         assertEquals(listOf(main.sessionId, main.myId, main.myName), listOf(l.sessionId, l.myId, l.myName))
     }
+
+    @Test fun tells_when_a_copy_starts_and_ends() {
+        val a = Transfer(1, "a.mp4", toPc = false)
+        val b = Transfer(2, "b.jpg", toPc = true)
+        assertEquals("Saving a.mp4", transferNews(emptyList(), listOf(a)))
+        assertEquals("Sending 2 files", transferNews(listOf(a), listOf(b.copy(id = 3), b, a)))
+        val running = a.copy(state = TransferState.RUNNING)
+        assertNull(transferNews(listOf(a), listOf(running)))
+        assertNull(transferNews(listOf(running), listOf(running.copy(done = 5))))
+        assertEquals("a.mp4 is saved on this phone", transferNews(listOf(running), listOf(a.copy(state = TransferState.DONE))))
+        assertEquals("a.mp4 is saved on this phone", transferNews(emptyList(), listOf(a.copy(state = TransferState.DONE))))
+        assertEquals("b.jpg is on the PC", transferNews(listOf(b), listOf(b.copy(state = TransferState.DONE))))
+        assertEquals("The PC already has b.jpg", transferNews(listOf(b), listOf(b.copy(state = TransferState.ASKING))))
+        assertNull(transferNews(listOf(b), listOf(b.copy(state = TransferState.CANCELLED))))
+        assertNull(transferNews(listOf(a), emptyList()))
+    }
 }

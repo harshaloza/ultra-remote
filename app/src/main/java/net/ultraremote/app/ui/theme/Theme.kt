@@ -36,6 +36,9 @@ private val DarkColors = darkColorScheme(
     onError = Color(0xFF5F1508),
     errorContainer = Color(0xFF7D2A1A),
     onErrorContainer = Color(0xFFFFDAD2),
+    inverseSurface = Color(0xFFDEE6E3),
+    inverseOnSurface = Color(0xFF161D1B),
+    inversePrimary = Color(0xFF0B6B5E),
 )
 
 private val LightColors = lightColorScheme(
@@ -61,6 +64,9 @@ private val LightColors = lightColorScheme(
     onError = Color.White,
     errorContainer = Color(0xFFFFDAD2),
     onErrorContainer = Color(0xFF431005),
+    inverseSurface = Color(0xFF2B3734),
+    inverseOnSurface = Color(0xFFDEE6E3),
+    inversePrimary = Color(0xFF6FD8C8),
 )
 
 private val UltraShapes = Shapes(

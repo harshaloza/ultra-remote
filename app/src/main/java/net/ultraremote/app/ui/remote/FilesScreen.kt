@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.mapNotNull
 import net.ultraremote.app.files.FilesState
 import net.ultraremote.app.files.PhoneStorage
 import net.ultraremote.app.files.RemoteFile
@@ -35,6 +37,7 @@ import net.ultraremote.app.files.RemoteFiles
 import net.ultraremote.app.files.Transfer
 import net.ultraremote.app.files.TransferState
 import net.ultraremote.app.files.safeFileName
+import net.ultraremote.app.files.transferNews
 
 /** The PC's files: open folders, fetch files to the phone and send files from it. */
 @Composable
@@ -79,7 +82,22 @@ fun FilesContent(
     BackHandler { if (up != null) files.list(up) else onClose() }
     val onDrives = state.paths.windows && state.path == state.paths.top
 
+    // The transfers are at the top of the list, so further down the user would see nothing happen.
+    val list = rememberLazyListState()
+    val messages = remember { SnackbarHostState() }
+    val transfers by rememberUpdatedState(state.transfers)
+    LaunchedEffect(Unit) {
+        var seen = transfers
+        snapshotFlow { transfers }
+            .mapNotNull { now -> transferNews(seen, now).also { seen = now } }
+            .collectLatest {
+                val answer = messages.showSnackbar(it, actionLabel = "Show", duration = SnackbarDuration.Short)
+                if (answer == SnackbarResult.ActionPerformed) list.animateScrollToItem(0)
+            }
+    }
+
     Scaffold(
+        snackbarHost = { SnackbarHost(messages) },
         topBar = {
             TopAppBar(
                 title = {
@@ -113,7 +131,6 @@ fun FilesContent(
         Column(Modifier.padding(inner).fillMaxSize()) {
             // Keeps its place, so the list doesn't jump when loading starts and ends.
             Box(Modifier.fillMaxWidth().height(4.dp)) { if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            val list = rememberLazyListState()
             LaunchedEffect(state.path) { list.scrollToItem(0) }
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 96.dp)) {
                 if (state.error.isNotEmpty()) item {
