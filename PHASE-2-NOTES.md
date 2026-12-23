@@ -237,3 +237,26 @@ portable, non-elevated RustDesk, also those on other windows, so the phone is st
 PC switches windows. The host reports this (`foreground_window_elevated`, `uac`); the app now shows it,
 and offers Task Manager only when RustDesk is installed. NOT TESTED: that notice in a live session, lock,
 restart, Ctrl+Alt+Del, switching screens (this PC has one monitor), renaming a PC on the phone.
+
+## Phase 2i: file transfer (0.4.0)
+
+More → Files shows the PC's folders and drives. Files go both ways, one at a time, with progress and cancel.
+
+- RustDesk ignores file messages on a normal session. Files need a second connection whose login carries
+  `file_transfer`. The host accepts the session's password again for it when `my_id`, `my_name` and
+  `session_id` match a running session, even after a one-time password has changed. So the engine keeps
+  the session id and password in memory until the session ends; the password is never stored or logged.
+- `PeerConnector` finds and reaches the PC for both connections. `SecureFileLink` logs in,
+  `RustDeskFiles` does the transfers, and `PhoneStorage` reads and writes files on the phone.
+- Files from the PC go to Downloads/Ultra Remote through MediaStore, hidden until complete, so no storage
+  permission is needed. Android 9 and older ask for a place each time.
+- File names from the PC or phone are cleaned before use, so none can point to another folder.
+- When the PC already has the file, the app asks before replacing it. An identical one is not sent again.
+- The 10-minute limit for a session left in the background waits for running transfers.
+- Not included: whole folders, continuing an interrupted transfer, and deleting or renaming files on the PC.
+
+Checked: 19 tests against a stand-in PC that follows the host's rules, and previews of the screens.
+Checked live on the Galaxy A55 over Tailscale and the relay (2026-12-23): a 1.8 MB video fetched three times
+and a 330 KB photo sent, all identical to the originals by SHA-256. The second connection was accepted while
+the main session ran.
+Not checked live: large files, replacing a file, cancelling, a lost connection, and Android 9 or older.

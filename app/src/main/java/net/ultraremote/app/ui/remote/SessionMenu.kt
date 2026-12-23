@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.RestartAlt
@@ -25,7 +26,7 @@ private enum class Confirm { LOCK, RESTART }
 /** Everything for a running session that doesn't need a button of its own on screen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SessionMenu(status: SessionStatus, vm: RemoteViewModel, onClose: () -> Unit) {
+fun SessionMenu(status: SessionStatus, vm: RemoteViewModel, onFiles: () -> Unit, onClose: () -> Unit) {
     var confirm by remember { mutableStateOf<Confirm?>(null) }
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -62,6 +63,11 @@ fun SessionMenu(status: SessionStatus, vm: RemoteViewModel, onClose: () -> Unit)
 
             Heading("PC")
             val control = status.controlAllowed
+            Action(
+                Icons.Filled.Folder, "Files",
+                note = if (status.filesAllowed) "Send files to the PC or save its files here" else "Switched off in RustDesk on the PC",
+                enabled = status.filesAllowed,
+            ) { onFiles(); onClose() }
             Action(
                 Icons.Filled.Speed, "Task Manager",
                 // It runs as administrator: in front, it would block every click from this phone.

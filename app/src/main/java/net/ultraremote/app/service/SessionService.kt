@@ -43,7 +43,7 @@ class SessionService : Service() {
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_session)
             .setContentTitle("Connected to your PC")
-            .setContentText("Tap to go back. Ends after $AWAY_LIMIT_MINUTES minutes in another app.")
+            .setContentText("Tap to go back. Ends after $AWAY_LIMIT_MINUTES minutes in another app, unless files are being copied.")
             .setContentIntent(back)
             .setOngoing(true)
             .build()

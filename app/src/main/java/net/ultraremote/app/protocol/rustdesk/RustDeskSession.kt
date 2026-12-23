@@ -7,6 +7,7 @@ import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.RemoteDisplay
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.proto.Clipboard
+import net.ultraremote.app.proto.FileTransfer
 import net.ultraremote.app.proto.ImageQuality
 import net.ultraremote.app.proto.LoginRequest
 import net.ultraremote.app.proto.LoginResponse
@@ -15,7 +16,6 @@ import net.ultraremote.app.proto.Misc
 import net.ultraremote.app.proto.OptionMessage
 import net.ultraremote.app.proto.PeerInfo
 import net.ultraremote.app.proto.PermissionInfo
-import net.ultraremote.app.proto.PublicKey
 import net.ultraremote.app.proto.SupportedDecoding
 import net.ultraremote.app.proto.SwitchDisplay
 import net.ultraremote.app.proto.VideoFrame
@@ -44,6 +44,8 @@ class RustDeskSession(
     /** True on mobile data: ask for a lighter picture and adapt the frame rate to the link. */
     private val slowNetwork: Boolean = false,
     private val options: SessionOptions = SessionOptions(),
+    /** Ties the connection for files to this session, so that the host accepts the password again. */
+    private val sessionId: Long = Random.nextLong(),
     private val channel: RustDeskSecureChannel = RustDeskSecureChannel(),
 ) {
     sealed interface Event {
@@ -54,6 +56,7 @@ class RustDeskSession(
         data class DisplayShown(val index: Int, val width: Int, val height: Int) : Event
         data class AdminWindowInFront(val inFront: Boolean) : Event
         data class AdminQuestionOpen(val open: Boolean) : Event
+        data class FilesAllowed(val allowed: Boolean) : Event
         data class RestartAllowed(val allowed: Boolean) : Event
         /** Where the shown display sits on the host's whole desktop. */
         data class DisplayOrigin(val x: Int, val y: Int) : Event
@@ -75,28 +78,9 @@ class RustDeskSession(
     /** Blocking run loop. Emits [Event]s until the connection ends. Call on an IO dispatcher. */
     fun run(password: ByteArray, onEvent: (Event) -> Unit) {
         try {
-            // 1. Expect signed_id (plaintext).
-            val first = firstMessage() ?: run {
-                onEvent(Event.Error("Peer closed before handshake")); return
-            }
-            if (first.unionCase != Message.UnionCase.SIGNED_ID) {
-                onEvent(Event.Error("Expected signed_id, got ${first.unionCase}")); return
-            }
-
-            // 2. Establish the secretbox channel and send our public_key (plaintext).
-            val mat = channel.establishAsInitiator(first.signedId.id.toByteArray(), peerSignPk)
-            val pk = Message.newBuilder()
-                .setPublicKey(
-                    PublicKey.newBuilder()
-                        .setAsymmetricValue(ByteString.copyFrom(mat.asymmetricValue))
-                        .setSymmetricValue(ByteString.copyFrom(mat.symmetricValue))
-                        .setKxVersion(0)
-                )
-                .build()
-            transport.sendFrame(pk.toByteArray())
+            openSecurely(transport, peerSignPk, channel)
             onEvent(Event.Secured("secretbox channel established"))
 
-            // 3. Read the encrypted stream.
             while (true) {
                 val body = transport.receiveFrame() ?: run {
                     onEvent(Event.Error("Connection closed")); return
@@ -141,6 +125,7 @@ class RustDeskSession(
                             when (p.permission) {
                                 PermissionInfo.Permission.Keyboard -> onEvent(Event.ControlAllowed(p.enabled))
                                 PermissionInfo.Permission.Audio -> onEvent(Event.SoundAllowed(p.enabled))
+                                PermissionInfo.Permission.File -> onEvent(Event.FilesAllowed(p.enabled))
                                 PermissionInfo.Permission.Restart -> onEvent(Event.RestartAllowed(p.enabled))
                                 PermissionInfo.Permission.Clipboard -> clipboardAllowed = p.enabled
                                 else -> {}
@@ -161,7 +146,7 @@ class RustDeskSession(
     }
 
     private fun sendLogin(hashedPassword: ByteArray) {
-        val login = buildLoginRequest(peerId, hashedPassword, myId, myName, Random.nextLong(), slowNetwork, options)
+        val login = buildLoginRequest(peerId, hashedPassword, myId, myName, sessionId, slowNetwork, options)
         send(Message.newBuilder().setLoginRequest(login).build())
     }
 
@@ -284,12 +269,6 @@ class RustDeskSession(
         }
     }
 
-    /** Reads the single plaintext [Message] that opens the handshake. */
-    private fun firstMessage(): Message? {
-        val body = transport.receiveFrame() ?: return null
-        return runCatching { Message.parseFrom(body) }.getOrNull()
-    }
-
     companion object {
         /** We only decode VP9, so tell the host not to send anything else. */
         private val LOGIN_OPTIONS: OptionMessage = OptionMessage.newBuilder()
@@ -328,14 +307,7 @@ class RustDeskSession(
             sessionId: Long,
             slowNetwork: Boolean = false,
             options: SessionOptions = SessionOptions(),
-        ): LoginRequest = LoginRequest.newBuilder()
-            .setUsername(peerId)
-            .setPassword(ByteString.copyFrom(hashedPassword))
-            .setMyId(myId)
-            .setMyName(myName)
-            .setMyPlatform("Android")
-            .setSessionId(sessionId)
-            .setVersion(RendezvousClient.CLIENT_VERSION)
+        ): LoginRequest = login(peerId, hashedPassword, myId, myName, sessionId)
             // No video_ack_required: waiting a round trip per frame makes distant relays crawl. The host
             // paces itself from the TEST_DELAY echoes instead, as it does for the official client.
             .setOption(
@@ -344,5 +316,21 @@ class RustDeskSession(
                     .setDisableClipboard(bool(!options.shareClipboard))
             )
             .build()
+
+        /** For a second connection that only carries files. */
+        fun buildFileLogin(peerId: String, hashedPassword: ByteArray, myId: String, myName: String, sessionId: Long): LoginRequest =
+            login(peerId, hashedPassword, myId, myName, sessionId)
+                .setFileTransfer(FileTransfer.getDefaultInstance()) // starts in the user's own folder
+                .build()
+
+        private fun login(peerId: String, hashedPassword: ByteArray, myId: String, myName: String, sessionId: Long) =
+            LoginRequest.newBuilder()
+                .setUsername(peerId)
+                .setPassword(ByteString.copyFrom(hashedPassword))
+                .setMyId(myId)
+                .setMyName(myName)
+                .setMyPlatform("Android")
+                .setSessionId(sessionId)
+                .setVersion(RendezvousClient.CLIENT_VERSION)
     }
 }

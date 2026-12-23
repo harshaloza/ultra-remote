@@ -1,7 +1,9 @@
 package net.ultraremote.app.ui.remote
 
+import android.app.Application
+import android.net.Uri
 import android.view.Surface
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -9,15 +11,18 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
+import net.ultraremote.app.files.PhoneStorage
+import net.ultraremote.app.files.TransferState
 import net.ultraremote.app.service.SessionService
 import net.ultraremote.app.session.SessionManager
 
-class RemoteViewModel : ViewModel() {
+class RemoteViewModel(app: Application) : AndroidViewModel(app) {
 
     private val session: SessionManager = ConnectionManager.newSession()
     val status = session.status
@@ -44,14 +49,24 @@ class RemoteViewModel : ViewModel() {
     fun lockPc() = session.lockPc()
     fun restartPc() = session.restartPc()
 
+    val files = session.files
+    val phoneStorage = PhoneStorage(app.contentResolver)
+
+    /** Sends files the user chose to the PC's folder on screen. */
+    fun sendFiles(uris: List<Uri>) {
+        viewModelScope.launch(Dispatchers.IO) { uris.mapNotNull(phoneStorage::chosen).forEach(files::send) }
+    }
+
     private var awayTimer: Job? = null
 
-    /** The user switched to another app, or came back. A session left behind ends by itself. */
+    /** The user switched to another app, or came back. A session left behind ends by itself, after running transfers. */
     fun setAway(away: Boolean) {
         session.setAway(away)
         awayTimer?.cancel()
         awayTimer = if (!away) null else viewModelScope.launch {
             delay(SessionService.AWAY_LIMIT_MINUTES * 60_000L)
+            // A transfer that waits for an answer would wait forever.
+            files.state.first { s -> !s.busy || s.transfers.any { it.state == TransferState.ASKING } }
             session.disconnect()
         }
     }

@@ -1,6 +1,5 @@
 package net.ultraremote.app.protocol.rustdesk
 
-import android.util.Base64
 import android.view.Surface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -19,14 +18,14 @@ import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
-import net.ultraremote.app.domain.model.TransportKind
+import net.ultraremote.app.files.RemoteFiles
 import net.ultraremote.app.input.InputEvent
 import net.ultraremote.app.proto.IdPk
 import net.ultraremote.app.protocol.ProtocolEngine
 import net.ultraremote.app.screen.VideoRenderer
 import net.ultraremote.app.sound.SoundPlayer
-import net.ultraremote.app.transport.P2pTransport
 import net.ultraremote.app.transport.Transport
+import kotlin.random.Random
 
 /**
  * RustDesk-compatible protocol engine.
@@ -37,13 +36,13 @@ import net.ultraremote.app.transport.Transport
  * real `login_response{peer_info}` from the peer — never optimistically.
  */
 class RustDeskProtocolEngine(
-    private val rendezvousHost: String = DEFAULT_RENDEZVOUS,
+    rendezvousHost: String = DEFAULT_RENDEZVOUS,
     serverKey: String = "",
     /** Checked at login: is the phone on mobile data (or another metered network)? */
     private val onMeteredNetwork: () -> Boolean = { false },
 ) : ProtocolEngine {
 
-    private val key = effectiveKey(rendezvousHost, serverKey)
+    private val connector = PeerConnector(rendezvousHost, effectiveKey(rendezvousHost, serverKey))
 
     private val _status = MutableStateFlow(SessionStatus())
     override val status: StateFlow<SessionStatus> = _status.asStateFlow()
@@ -153,72 +152,13 @@ class RustDeskProtocolEngine(
             return
         }
 
-        _status.value = SessionStatus(SessionState.RESOLVING, message = "Finding the PC…")
-        val rendezvous = RendezvousClient(rendezvousHost, licenceKey = key)
-        val punch = try {
-            rendezvous.open()
-            rendezvous.requestPunchHole(credentials.partnerId)
+        val opened = try {
+            connector.open(credentials.partnerId) { state, kind, message -> _status.value = SessionStatus(state, kind, message) }
         } catch (e: Exception) {
-            _status.value = SessionStatus(SessionState.FAILED, message = "Can't reach the server. Check your internet connection. (${e.message})")
-            return
-        } finally {
-            rendezvous.close()
-        }
-
-        when (punch) {
-            is RendezvousClient.PunchResult.Failed -> {
-                _status.value = SessionStatus(SessionState.FAILED, message = punch.reason)
-            }
-            is RendezvousClient.PunchResult.Relay ->
-                withPeerKey(punch.peerSignPk, credentials) { runRelay(it, punch.relayServer, punch.uuid, credentials) }
-            is RendezvousClient.PunchResult.Direct ->
-                withPeerKey(punch.peerSignPk, credentials) { runDirect(it, punch, credentials) }
-        }
-    }
-
-    private fun withPeerKey(signedPk: ByteArray, credentials: Credentials, run: (ByteArray) -> Unit) {
-        val peerSignPk = try {
-            // The server vouches for the peer's identity as `sign(IdPk{id, pk}, server_sk)`.
-            check(key.isNotEmpty()) { "enter this server's key in Settings" }
-            val opened = RustDeskSecureChannel().openServerSigned(signedPk, Base64.decode(key, Base64.DEFAULT))
-            peerKeyFrom(IdPk.parseFrom(opened), credentials.partnerId)
-        } catch (e: Exception) {
-            _status.value = SessionStatus(SessionState.FAILED, message = "Can't verify this PC: ${e.message}")
+            _status.value = SessionStatus(SessionState.FAILED, message = e.message ?: e.toString())
             return
         }
-        run(peerSignPk)
-    }
-
-    private fun runRelay(peerSignPk: ByteArray, relayServer: String, uuid: String?, credentials: Credentials) {
-        _status.value = SessionStatus(SessionState.RELAY_FALLBACK, TransportKind.RELAY, "Connecting through the server…")
-        val t = try {
-            RelayConnector.connect(
-                rendezvousHost = rendezvousHost,
-                relayServer = relayServer,
-                peerId = credentials.partnerId,
-                licenceKey = key,
-                preCoordinatedUuid = uuid,
-            )
-        } catch (e: Exception) {
-            _status.value = SessionStatus(SessionState.FAILED, message = "Couldn't connect through the server: ${e.message}")
-            return
-        }
-        if (!adopt(t)) return
-        runSession(t, peerSignPk, credentials, TransportKind.RELAY)
-    }
-
-    /** On the same network try the PC directly, which is faster; a firewall may block that, so fall back. */
-    private fun runDirect(peerSignPk: ByteArray, punch: RendezvousClient.PunchResult.Direct, credentials: Credentials) {
-        if (punch.isLocal) {
-            _status.value = SessionStatus(SessionState.PUNCHING, message = "Connecting on your network…")
-            val t = P2pTransport()
-            if (t.tryHolePunch(punch.peer.address.hostAddress ?: "", punch.peer.port, localPort = 0, timeoutMs = 1_500)) {
-                if (!adopt(t)) return
-                runSession(t, peerSignPk, credentials, TransportKind.DIRECT_P2P)
-                return
-            }
-        }
-        runRelay(peerSignPk, punch.relayServer, null, credentials)
+        if (adopt(opened.transport)) runSession(opened, credentials)
     }
 
     /** Take ownership of a freshly opened channel, unless the user already disconnected. */
@@ -228,18 +168,21 @@ class RustDeskProtocolEngine(
         return !closed
     }
 
-    private fun runSession(t: Transport, peerSignPk: ByteArray, credentials: Credentials, kind: TransportKind) {
+    private fun runSession(peer: PeerConnector.Opened, credentials: Credentials) {
+        login = credentials
+        val kind = peer.kind
         _status.value = SessionStatus(SessionState.AUTHENTICATING, kind, "Signing in…")
         val slow = onMeteredNetwork()
         android.util.Log.i("UltraRemoteSession", "metered network: $slow")
         val s = RustDeskSession(
-            transport = t,
-            peerSignPk = peerSignPk,
+            transport = peer.transport,
+            peerSignPk = peer.peerSignPk,
             peerId = credentials.partnerId,
-            myId = "ultra-remote-android",
-            myName = android.os.Build.MODEL ?: "Ultra Remote",
+            myId = MY_ID,
+            myName = myName,
             slowNetwork = slow,
             options = options,
+            sessionId = sessionId,
         )
         val player = SoundPlayer(slow)
         sound = player
@@ -272,6 +215,8 @@ class RustDeskProtocolEngine(
                     _status.update { it.copy(adminWindowInFront = ev.inFront) }
                 is RustDeskSession.Event.AdminQuestionOpen ->
                     _status.update { it.copy(adminQuestionOpen = ev.open) }
+                is RustDeskSession.Event.FilesAllowed ->
+                    _status.update { it.copy(filesAllowed = ev.allowed) }
                 is RustDeskSession.Event.RestartAllowed ->
                     _status.update { it.copy(restartAllowed = ev.allowed) }
                 is RustDeskSession.Event.SoundAllowed ->
@@ -286,6 +231,23 @@ class RustDeskProtocolEngine(
             }
         }
         player.release()
+        files.close()
+        login = null
+    }
+
+    private val myName = android.os.Build.MODEL ?: "Ultra Remote"
+    private val sessionId = Random.nextLong()
+    /** Kept in memory while the session runs, because the connection for files has to log in too. */
+    @Volatile private var login: Credentials? = null
+
+    override val files: RemoteFiles = RustDeskFiles(::openFileLink)
+
+    private fun openFileLink(): FileLink {
+        val c = checkNotNull(login) { "the session has ended" }
+        val peer = connector.open(c.partnerId)
+        return SecureFileLink.open(peer.transport, peer.peerSignPk, c.password.toByteArray(Charsets.UTF_8)) { hashed ->
+            RustDeskSession.buildFileLogin(c.partnerId, hashed, MY_ID, myName, sessionId)
+        }
     }
 
     override fun sendInput(event: InputEvent) {
@@ -294,6 +256,8 @@ class RustDeskProtocolEngine(
 
     override suspend fun disconnect() {
         closed = true
+        files.close()
+        login = null
         io.cancel()
         video.release()
         sound?.release()
@@ -304,6 +268,7 @@ class RustDeskProtocolEngine(
     }
 
     companion object {
+        private const val MY_ID = "ultra-remote-android"
         const val DEFAULT_RENDEZVOUS = "rs-ny.rustdesk.com"
 
         /** RustDesk's published public key (hbb_common config.rs RS_PUB_KEY); it only verifies signatures. */

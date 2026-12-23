@@ -8,11 +8,13 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.core.view.WindowCompat
 import net.ultraremote.app.data.RecentConnectionsStore
 import net.ultraremote.app.ui.connect.groupedId
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -69,6 +71,7 @@ import net.ultraremote.app.data.SettingsStore
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
+import net.ultraremote.app.files.TransferState
 import net.ultraremote.app.service.SessionService
 import kotlin.math.roundToInt
 
@@ -122,8 +125,23 @@ fun RemoteScreen(
         bars?.isAppearanceLightStatusBars = false // white symbols on the black around the picture
         onDispose { bars?.isAppearanceLightStatusBars = before }
     }
+    var filesOpen by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
-    if (menuOpen && connected) SessionMenu(status, vm, onClose = { menuOpen = false })
+    if (menuOpen && connected) SessionMenu(status, vm, onFiles = { keyboardOpen = false; filesOpen = true }, onClose = { menuOpen = false })
+    val files by vm.files.state.collectAsStateWithLifecycle()
+    var askToEnd by remember { mutableStateOf(false) }
+    val end = {
+        vm.disconnect()
+        onDisconnect()
+    }
+    BackHandler(enabled = files.busy) { askToEnd = true }
+    if (askToEnd) AlertDialog(
+        onDismissRequest = { askToEnd = false },
+        title = { Text("End the session?") },
+        text = { Text("Files are still being copied. Unfinished ones are lost.") },
+        confirmButton = { TextButton(onClick = end) { Text("End", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { askToEnd = false }) { Text("Cancel") } },
+    )
     LifecycleStartEffect(vm) {
         vm.setAway(false)
         onStopOrDispose { vm.setAway(true) }
@@ -152,10 +170,7 @@ fun RemoteScreen(
         }
         // One Box for the picture in both orientations, so rotating doesn't recreate the video surface.
         Box(Modifier.fillMaxSize().then(room), contentAlignment = Alignment.Center) {
-            RemotePicture(status, partnerId, vm, trackpad, covered) {
-                vm.disconnect()
-                onDisconnect()
-            }
+            RemotePicture(status, partnerId, vm, trackpad, covered, end)
         }
         if (connected) KeyboardCapture(keyboardOpen, vm.keyboard)
 
@@ -176,10 +191,7 @@ fun RemoteScreen(
                 if (!ConnectionManager.onMeteredNetwork()) settings.sound = !sound
             }
             ToolbarButton(Icons.Filled.Tune, "More", enabled = connected) { menuOpen = true }
-            ToolbarButton(Icons.Filled.PowerSettingsNew, "End") {
-                vm.disconnect()
-                onDisconnect()
-            }
+            ToolbarButton(Icons.Filled.PowerSettingsNew, "End") { if (files.busy) askToEnd = true else end() }
         }
         val bar = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
         if (landscape) {
@@ -202,6 +214,8 @@ fun RemoteScreen(
             }
         }
     }
+    // Drawn over the picture, which stays as it is underneath.
+    if (filesOpen && connected) FilesScreen(vm, onClose = { filesOpen = false })
 }
 
 /** @param covered pixels at the bottom hidden by the phone keyboard and key row. */
@@ -217,6 +231,7 @@ private fun RemotePicture(
     val failed = status.state == SessionState.FAILED || status.state == SessionState.DISCONNECTED
     if (status.state == SessionState.CONNECTED && status.remoteWidth > 0 && status.remoteHeight > 0) {
         val pointer by vm.mouse.position.collectAsStateWithLifecycle()
+        val files by vm.files.state.collectAsStateWithLifecycle()
         val haptics = LocalHapticFeedback.current
         val view = remember { Viewport() }
         // Clipped, so a zoomed picture doesn't run under the status bar and buttons.
@@ -270,6 +285,8 @@ private fun RemotePicture(
                 status.adminWindowInFront ->
                     "Windows is blocking your clicks, because a program with administrator rights is in front. " +
                         "Someone at the PC has to close it or switch to another window."
+                files.transfers.any { it.state == TransferState.ASKING } ->
+                    "The PC already has a file you are sending. Open More, then Files, to choose."
                 else -> null
             }
             if (notice != null) {

@@ -1,11 +1,10 @@
 package net.ultraremote.app.clipboard
 
-import com.github.luben.zstd.ZstdInputStream
 import com.google.protobuf.ByteString
 import net.ultraremote.app.proto.Clipboard
 import net.ultraremote.app.proto.ClipboardFormat
 import net.ultraremote.app.proto.Message
-import java.io.ByteArrayOutputStream
+import net.ultraremote.app.protocol.rustdesk.Zstd
 
 /** RustDesk's clipboard messages. Only plain text is exchanged, not pictures or files. */
 object ClipboardCodec {
@@ -23,21 +22,7 @@ object ClipboardCodec {
     fun text(items: List<Clipboard>): String? {
         val item = items.firstOrNull { it.format == ClipboardFormat.Text } ?: return null
         val bytes = item.content.toByteArray()
-        val plain = if (item.compress) unpack(bytes) else bytes.takeIf { it.size <= MAX_BYTES }
+        val plain = if (item.compress) Zstd.unpack(bytes, MAX_BYTES) else bytes.takeIf { it.size <= MAX_BYTES }
         return plain?.toString(Charsets.UTF_8)
     }
-
-    private fun unpack(bytes: ByteArray): ByteArray? = runCatching {
-        ZstdInputStream(bytes.inputStream()).use { input ->
-            val out = ByteArrayOutputStream()
-            val chunk = ByteArray(16 * 1024)
-            while (true) {
-                val n = input.read(chunk)
-                if (n < 0) break
-                if (out.size() + n > MAX_BYTES) return null
-                out.write(chunk, 0, n)
-            }
-            out.toByteArray()
-        }
-    }.getOrNull()
 }

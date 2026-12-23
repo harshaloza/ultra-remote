@@ -7,6 +7,7 @@ import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionStatus
+import net.ultraremote.app.files.RemoteFiles
 import net.ultraremote.app.input.InputEvent
 
 /**
@@ -36,6 +37,8 @@ interface ProtocolEngine {
 
     /** Put text copied on the phone on the PC's clipboard. */
     fun sendCopied(text: String)
+
+    val files: RemoteFiles
 
     /** Switch the PC's sound on or off during the session. */
     fun setSound(on: Boolean)
