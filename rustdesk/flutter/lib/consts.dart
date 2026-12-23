@@ -19,6 +19,13 @@ const kKeyLegacyMode = 'legacy';
 const kKeyMapMode = 'map';
 const kKeyTranslateMode = 'translate';
 
+const String kProjectUrl = 'https://github.com/harshaloza/ultra-remote';
+const String kLicenseUrl = 'https://www.gnu.org/licenses/agpl-3.0.html';
+// The licence (AGPL v3) requires the program to keep showing this.
+const String kLegalNotice =
+    'Based on RustDesk, Copyright © Purslane Tech Pte. Ltd., with changes.\n'
+    'Free software under the GNU AGPL v3, without any warranty.';
+
 const String kPlatformAdditionsIsWayland = "is_wayland";
 const String kPlatformAdditionsIsInstalled = "is_installed";
 const String kPlatformAdditionsIddImpl = "idd_impl";

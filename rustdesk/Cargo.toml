@@ -273,10 +273,11 @@ webrtc-sctp = { git = "https://github.com/rustdesk-org/webrtc", rev = "e4e17990e
 fsevent = { git = "https://github.com/rustdesk-org/fsevent-rust", rev = "c491027a537da2b968aaaebf670ae533a4230c40" }
 
 [package.metadata.winres]
-LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."
+LegalCopyright = "Based on RustDesk, Copyright © 2026 Purslane Tech Pte. Ltd. GNU AGPL v3."
+CompanyName = "Ultra Remote"
 ProductName = "Ultra Remote"
 FileDescription = "Ultra Remote"
-OriginalFilename = "rustdesk.exe"
+OriginalFilename = "UltraRemote.exe"
 
 [target.'cfg(target_os="windows")'.build-dependencies]
 winres = "0.1"

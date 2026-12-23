@@ -27,9 +27,10 @@ windows = { version = "0.61", features = [
 native-windows-gui = {version = "1.0", default-features = false, features = ["animation-timer", "image-decoder"]}
 
 [package.metadata.winres]
-LegalCopyright = "Copyright © 2026 Purslane Tech Pte. Ltd. All rights reserved."
+LegalCopyright = "Based on RustDesk, Copyright © 2026 Purslane Tech Pte. Ltd. GNU AGPL v3."
+CompanyName = "Ultra Remote"
 ProductName = "Ultra Remote"
-OriginalFilename = "rustdesk.exe"
+OriginalFilename = "UltraRemote.exe"
 FileDescription = "Ultra Remote"
 #ProductVersion = ""
 
