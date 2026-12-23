@@ -263,11 +263,23 @@ private fun RemotePicture(
                     drawPath(arrow, Color.Black, style = Stroke(1.dp.toPx()))
                 }
             }
-            if (!status.controlAllowed) {
+            val notice = when {
+                !status.controlAllowed -> "View only: the PC doesn't allow control"
+                status.adminQuestionOpen ->
+                    "Windows is asking for permission on the PC. Someone has to answer it there."
+                status.adminWindowInFront ->
+                    "Windows is blocking your clicks, because a program with administrator rights is in front. " +
+                        "Someone at the PC has to close it or switch to another window."
+                else -> null
+            }
+            if (notice != null) {
                 Text(
-                    "View only: the PC doesn't allow control",
-                    color = Color(0xFFE6ECF5),
-                    modifier = Modifier.align(Alignment.TopCenter).background(Color(0xCC16202F)).padding(8.dp),
+                    notice,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).widthIn(max = 480.dp)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
             }
         }

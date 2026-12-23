@@ -230,5 +230,10 @@ RustDesk runs as an installed service; without that nobody can reach the Windows
 phone either, so lock and restart warn about it. Restart is `force_reboot`: unsaved work is lost.
 
 VERIFIED: 38 unit tests, and the real screens drawn on the PC with Robolectric (light, dark, landscape,
-both questions, the quality choice). NOT YET TESTED in a live session: everything in the menu. Switching
-screens needs a PC with two monitors; this one has one.
+both questions, the quality choice). Live on the
+Galaxy A55 (23:00, #1261): the PC received Best, Low and Balanced, 27-28 fps throughout; Task Manager
+opened. It runs elevated, and while an elevated window is in front Windows drops EVERY click from a
+portable, non-elevated RustDesk, also those on other windows, so the phone is stuck until someone at the
+PC switches windows. The host reports this (`foreground_window_elevated`, `uac`); the app now shows it,
+and offers Task Manager only when RustDesk is installed. NOT TESTED: that notice in a live session, lock,
+restart, Ctrl+Alt+Del, switching screens (this PC has one monitor), renaming a PC on the phone.

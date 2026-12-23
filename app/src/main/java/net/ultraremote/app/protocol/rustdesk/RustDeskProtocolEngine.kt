@@ -268,6 +268,10 @@ class RustDeskProtocolEngine(
                     _status.update { it.copy(controlAllowed = ev.allowed) }
                 is RustDeskSession.Event.Displays -> _status.update { it.copy(displays = ev.all) }
                 is RustDeskSession.Event.DisplayShown -> showing(ev)
+                is RustDeskSession.Event.AdminWindowInFront ->
+                    _status.update { it.copy(adminWindowInFront = ev.inFront) }
+                is RustDeskSession.Event.AdminQuestionOpen ->
+                    _status.update { it.copy(adminQuestionOpen = ev.open) }
                 is RustDeskSession.Event.RestartAllowed ->
                     _status.update { it.copy(restartAllowed = ev.allowed) }
                 is RustDeskSession.Event.SoundAllowed ->

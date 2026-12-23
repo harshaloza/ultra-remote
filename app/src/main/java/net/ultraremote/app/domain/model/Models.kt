@@ -41,6 +41,10 @@ data class SessionStatus(
     /** False when the PC's settings don't allow sending its sound. */
     val soundAllowed: Boolean = true,
     val restartAllowed: Boolean = true,
+    /** Windows ignores all our clicks and keys while an administrator's window is in front. */
+    val adminWindowInFront: Boolean = false,
+    /** Windows is asking on the PC whether a program may make changes. */
+    val adminQuestionOpen: Boolean = false,
     /** The PC's own name. */
     val hostName: String = "",
     val displays: List<RemoteDisplay> = emptyList(),

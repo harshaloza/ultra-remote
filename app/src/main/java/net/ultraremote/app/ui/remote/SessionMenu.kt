@@ -62,7 +62,12 @@ fun SessionMenu(status: SessionStatus, vm: RemoteViewModel, onClose: () -> Unit)
 
             Heading("PC")
             val control = status.controlAllowed
-            Action(Icons.Filled.Speed, "Task Manager", enabled = control) { vm.taskManager(); onClose() }
+            Action(
+                Icons.Filled.Speed, "Task Manager",
+                // It runs as administrator: in front, it would block every click from this phone.
+                note = if (status.signInScreenReachable) null else "Only works when RustDesk is installed on the PC",
+                enabled = control && status.signInScreenReachable,
+            ) { vm.taskManager(); onClose() }
             Action(
                 Icons.Filled.Keyboard, "Ctrl + Alt + Del",
                 note = if (status.signInScreenReachable) null else "Only works when RustDesk is installed on the PC",

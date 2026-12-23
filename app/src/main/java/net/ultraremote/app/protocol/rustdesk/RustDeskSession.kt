@@ -52,6 +52,8 @@ class RustDeskSession(
         data class Displays(val all: List<RemoteDisplay>) : Event
         /** The host now shows another screen, or the shown one changed size. */
         data class DisplayShown(val index: Int, val width: Int, val height: Int) : Event
+        data class AdminWindowInFront(val inFront: Boolean) : Event
+        data class AdminQuestionOpen(val open: Boolean) : Event
         data class RestartAllowed(val allowed: Boolean) : Event
         /** Where the shown display sits on the host's whole desktop. */
         data class DisplayOrigin(val x: Int, val y: Int) : Event
@@ -130,6 +132,10 @@ class RustDeskSession(
                             onEvent(Event.DisplayOrigin(it.x, it.y))
                             onEvent(Event.DisplayShown(it.display, it.width, it.height))
                         }
+                        // Sent only when RustDesk on the PC lacks the rights to click there.
+                        Misc.UnionCase.FOREGROUND_WINDOW_ELEVATED ->
+                            onEvent(Event.AdminWindowInFront(msg.misc.foregroundWindowElevated))
+                        Misc.UnionCase.UAC -> onEvent(Event.AdminQuestionOpen(msg.misc.uac))
                         Misc.UnionCase.PERMISSION_INFO -> {
                             val p = msg.misc.permissionInfo
                             when (p.permission) {
