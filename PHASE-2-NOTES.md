@@ -294,7 +294,8 @@ Android 9 or older.
 
 Checked: tests with the header, order, silence, bursts, size changes and a full phone; and a file made from real
 VP9 and Opus, decoded with ffmpeg's libraries (every picture, no holes in the sound, jumping).
-Live on the Galaxy A55 over Wi-Fi with our own Windows program: a 1920 x 1080 screenshot, and an 8-second recording
-with all its pictures (about 9 a second on a still screen) and no holes. The PC was silent, so its sound is only filler.
-Not checked live: recorded sound, long recordings, a size change, the "Open" button, switching apps while recording,
+Live on the Galaxy A55 over Wi-Fi with our own Windows program: a 1920 x 1080 screenshot, and recordings
+of 8 and 42 seconds, every picture readable, no holes, a second keyframe after 21 s. "Open" brings up Android's list of
+apps. The PC was silent both times, so the sound in them is only filler.
+Not checked live: recorded sound, long recordings, a size change, switching apps while recording,
 Android 9 and older.
