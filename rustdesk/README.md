@@ -1,3 +1,5 @@
+> **Modified copy.** This is RustDesk, renamed for the Ultra Remote project. See [CHANGES-FROM-RUSTDESK.md](CHANGES-FROM-RUSTDESK.md). The original README follows.
+
 <p align="center">
   <img src="res/logo-header.svg" alt="RustDesk - Your remote desktop"><br>
   <a href="#raw-steps-to-build">Build</a> •
