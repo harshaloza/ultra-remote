@@ -5,6 +5,7 @@ data class RecentConnection(
     val partnerId: String,
     val alias: String = "",
     val lastConnectedEpochMs: Long = 0L,
+    val favourite: Boolean = false,
 )
 
 /** How the live media/control channel reached the peer. Mirrors the brief's P2P + relay fallback. */

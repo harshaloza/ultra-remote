@@ -33,6 +33,11 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
 
     fun reload() { _recent.value = store.load() }
 
+    fun setFavourite(partnerId: String, on: Boolean) {
+        store.setFavourite(partnerId, on)
+        reload()
+    }
+
     fun rename(partnerId: String, name: String) {
         store.rename(partnerId, name)
         reload()

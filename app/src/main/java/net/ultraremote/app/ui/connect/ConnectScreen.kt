@@ -1,6 +1,7 @@
 package net.ultraremote.app.ui.connect
 
 import android.text.format.DateUtils
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,13 +11,18 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -34,8 +40,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import net.ultraremote.app.R
 import net.ultraremote.app.connection.ConnectionManager
+import net.ultraremote.app.data.matching
 import net.ultraremote.app.domain.model.RecentConnection
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ConnectScreen(
     onConnect: (partnerId: String) -> Unit,
@@ -45,9 +53,18 @@ fun ConnectScreen(
     val partnerId by vm.partnerId.collectAsStateWithLifecycle()
     val password by vm.password.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
+    /** Null while not searching. */
+    var query by rememberSaveable { mutableStateOf<String?>(null) }
+    val shown = remember(recent, query) { recent.matching(query.orEmpty()) }
+    BackHandler(enabled = query != null) { query = null }
     val passwordFocus = remember { FocusRequester() }
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
+
+    // The phone keyboard would cover what is found, so the search field moves to the top.
+    val searching = query != null
+    val typing = WindowInsets.isImeVisible
+    LaunchedEffect(searching, typing) { if (searching) list.animateScrollToItem(1) }
 
     // A session just ended may have taught us the PC's name.
     LifecycleResumeEffect(vm) {
@@ -86,11 +103,9 @@ fun ConnectScreen(
                 Spacer(Modifier.height(20.dp))
                 ConnectForm(partnerId, password, passwordFocus, vm, ::connect)
                 Spacer(Modifier.height(28.dp))
-                Text(
-                    "Your PCs",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth(),
-                )
+            }
+            item {
+                PcsHeading(query, searchable = recent.size > 1, onQuery = { query = it })
                 Spacer(Modifier.height(8.dp))
                 if (recent.isEmpty()) {
                     Text(
@@ -99,24 +114,59 @@ fun ConnectScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth(),
                     )
+                } else if (shown.isEmpty()) {
+                    Text(
+                        "No PC with that name or ID.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth(),
+                    )
                 }
             }
-            items(recent, key = { it.partnerId }) { pc ->
+            items(shown, key = { it.partnerId }) { pc ->
                 PcRow(
                     pc,
+                    Modifier.animateItem().padding(bottom = 8.dp),
                     onPick = {
                         vm.pick(pc)
+                        query = null
                         scope.launch {
                             list.scrollToItem(0)
                             passwordFocus.requestFocus()
                         }
                     },
+                    onFavourite = { vm.setFavourite(pc.partnerId, !pc.favourite) },
                     onRename = { vm.rename(pc.partnerId, it) },
                     onRemove = { vm.forget(pc.partnerId) },
                 )
-                Spacer(Modifier.height(8.dp))
             }
         }
+    }
+}
+
+/** The heading of the list, or the search field in its place. */
+@Composable
+private fun PcsHeading(query: String?, searchable: Boolean, onQuery: (String?) -> Unit) {
+    val row = Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth()
+    if (query == null) {
+        Row(row.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Your PCs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (searchable) IconButton(onClick = { onQuery("") }) { Icon(Icons.Filled.Search, "Search your PCs") }
+        }
+    } else {
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQuery,
+            placeholder = { Text("Name or ID") },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = { IconButton(onClick = { onQuery(null) }) { Icon(Icons.Filled.Close, "Stop searching") } },
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search),
+            modifier = row.focusRequester(focus),
+        )
     }
 }
 
@@ -188,14 +238,21 @@ private fun ConnectForm(
 }
 
 @Composable
-private fun PcRow(pc: RecentConnection, onPick: () -> Unit, onRename: (String) -> Unit, onRemove: () -> Unit) {
+private fun PcRow(
+    pc: RecentConnection,
+    modifier: Modifier,
+    onPick: () -> Unit,
+    onFavourite: () -> Unit,
+    onRename: (String) -> Unit,
+    onRemove: () -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     val id = groupedId(pc.partnerId)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth(),
+        modifier = modifier.widthIn(max = MAX_WIDTH).fillMaxWidth(),
     ) {
         Row(Modifier.clickable(onClick = onPick).padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -218,8 +275,13 @@ private fun PcRow(pc: RecentConnection, onPick: () -> Unit, onRename: (String) -
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
+            val name = pc.alias.ifBlank { id }
+            IconButton(onClick = onFavourite) {
+                if (pc.favourite) Icon(Icons.Filled.Star, "Remove $name from favourites", tint = MaterialTheme.colorScheme.primary)
+                else Icon(Icons.Outlined.StarBorder, "Add $name to favourites", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${pc.alias.ifBlank { id }}") }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Options for $name") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
                     DropdownMenuItem(text = { Text("Remove from list") }, onClick = { menu = false; onRemove() })

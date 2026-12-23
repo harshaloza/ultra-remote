@@ -312,3 +312,11 @@ Android 9 and older.
 Checked: tests of order, unread counting and notifications; previews of the screens. Live on the Galaxy A55 over Wi-Fi:
 a message each way (the phone's log shows the one from the PC; the other is the user's word).
 Not checked live: the notification in another app, a dropped connection.
+
+## 2l. Favourites and search
+
+- A star on each PC keeps it at the top of "Your PCs". The list holds 20 PCs, but a favourite is never dropped.
+- The search button (shown from two PCs on) finds PCs by any words of the name, or by the ID with or without spaces.
+- Saved as a fourth field in the same list, so lists from older versions still open.
+
+Checked: tests of order, limit, search and an old list; previews, also with only the room a phone keyboard leaves.
