@@ -3,6 +3,7 @@ package net.ultraremote.app.session
 import android.view.Surface
 import kotlinx.coroutines.flow.StateFlow
 import net.ultraremote.app.domain.model.Credentials
+import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionStatus
 import net.ultraremote.app.input.KeyboardController
 import net.ultraremote.app.input.MouseController
@@ -19,13 +20,18 @@ class SessionManager(private val engine: ProtocolEngine) {
     val mouse = MouseController { engine.sendInput(it) }
     val keyboard = KeyboardController { engine.sendInput(it) }
 
+    val copiedOnPc = engine.copiedOnPc
+    fun sendCopied(text: String) = engine.sendCopied(text)
+    fun setAway(value: Boolean) = engine.setAway(value)
+    fun setSound(on: Boolean) = engine.setSound(on)
+
     init {
         engine.setPointerListener(mouse::hostMoved)
     }
 
     fun setVideoSurface(surface: Surface?) = engine.setVideoSurface(surface)
 
-    suspend fun connect(credentials: Credentials) = engine.connect(credentials)
+    suspend fun connect(credentials: Credentials, options: SessionOptions) = engine.connect(credentials, options)
 
     suspend fun disconnect() = engine.disconnect()
 }

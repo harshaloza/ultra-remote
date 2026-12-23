@@ -1,6 +1,7 @@
 package net.ultraremote.app.ui.settings
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -22,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -36,6 +39,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var host by remember { mutableStateOf(ConnectionManager.rendezvousHost) }
     var key by remember { mutableStateOf(ConnectionManager.serverKey) }
+    var share by remember { mutableStateOf(SettingsStore(context).shareClipboard) }
 
     Scaffold(
         topBar = {
@@ -92,6 +96,18 @@ fun SettingsScreen(onBack: () -> Unit) {
                 enabled = host != RustDeskProtocolEngine.DEFAULT_RENDEZVOUS || key.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Fill in RustDesk's public server") }
+            Spacer(Modifier.height(24.dp))
+            Text("During a session", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Share copied text")
+                    Text(
+                        "Text you copy on the phone can be pasted on the PC, and the other way round. Used from the next connection.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Switch(checked = share, onCheckedChange = { share = it; SettingsStore(context).shareClipboard = it })
+            }
         }
     }
 }

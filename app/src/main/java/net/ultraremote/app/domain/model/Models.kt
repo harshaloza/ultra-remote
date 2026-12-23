@@ -32,6 +32,14 @@ data class SessionStatus(
     val videoShown: Boolean = false,
     /** False when the PC's settings don't allow mouse and keyboard control. */
     val controlAllowed: Boolean = true,
+    /** False when the PC's settings don't allow sending its sound. */
+    val soundAllowed: Boolean = true,
+)
+
+/** What the user wants from a session, besides picture and control. */
+data class SessionOptions(
+    val sound: Boolean = false,
+    val shareClipboard: Boolean = false,
 )
 
 /** Credentials entered on the connect screen. */

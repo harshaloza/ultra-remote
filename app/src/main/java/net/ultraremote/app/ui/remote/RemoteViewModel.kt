@@ -5,9 +5,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.domain.model.Credentials
+import net.ultraremote.app.domain.model.SessionOptions
+import net.ultraremote.app.service.SessionService
 import net.ultraremote.app.session.SessionManager
 
 class RemoteViewModel : ViewModel() {
@@ -19,14 +25,38 @@ class RemoteViewModel : ViewModel() {
 
     fun setVideoSurface(surface: Surface?) = session.setVideoSurface(surface)
 
+    val copiedOnPc = session.copiedOnPc
+    fun sendCopied(text: String) = session.sendCopied(text)
+
+    private val _sound = MutableStateFlow(false)
+    val sound = _sound.asStateFlow()
+
+    fun setSound(on: Boolean) {
+        _sound.value = on
+        session.setSound(on)
+    }
+
+    private var awayTimer: Job? = null
+
+    /** The user switched to another app, or came back. A session left behind ends by itself. */
+    fun setAway(away: Boolean) {
+        session.setAway(away)
+        awayTimer?.cancel()
+        awayTimer = if (!away) null else viewModelScope.launch {
+            delay(SessionService.AWAY_LIMIT_MINUTES * 60_000L)
+            session.disconnect()
+        }
+    }
+
     private var started = false
 
-    fun connect(partnerId: String) {
+    fun connect(partnerId: String, options: SessionOptions) {
         if (started) return // the screen can re-enter composition; connect only once
         started = true
+        _sound.value = options.sound
         val password = ConnectionManager.takePassword()
         viewModelScope.launch {
-            session.connect(Credentials(partnerId, password))
+            session.connect(Credentials(partnerId, password), options)
         }
     }
 

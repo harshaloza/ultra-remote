@@ -9,11 +9,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import net.ultraremote.app.domain.model.Credentials
+import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
 import net.ultraremote.app.domain.model.TransportKind
@@ -21,6 +23,7 @@ import net.ultraremote.app.input.InputEvent
 import net.ultraremote.app.proto.IdPk
 import net.ultraremote.app.protocol.ProtocolEngine
 import net.ultraremote.app.screen.VideoRenderer
+import net.ultraremote.app.sound.SoundPlayer
 import net.ultraremote.app.transport.P2pTransport
 import net.ultraremote.app.transport.Transport
 
@@ -91,7 +94,32 @@ class RustDeskProtocolEngine(
 
     override fun setVideoSurface(surface: Surface?) = video.setSurface(surface)
 
-    override suspend fun connect(credentials: Credentials) = withContext(Dispatchers.IO) {
+    @Volatile private var away = false
+
+    override fun setAway(value: Boolean) {
+        away = value
+        io.launch { session?.setAway(away) }
+    }
+
+    private val copied = Channel<String>(Channel.CONFLATED)
+    override val copiedOnPc = copied.receiveAsFlow()
+
+    override fun sendCopied(text: String) {
+        io.launch { session?.sendCopied(text) }
+    }
+
+    @Volatile private var options = SessionOptions()
+    @Volatile private var sound: SoundPlayer? = null
+
+    override fun setSound(on: Boolean) {
+        options = options.copy(sound = on)
+        if (!on) sound?.clear()
+        // Reads the wish when it runs, so quick taps can't leave the PC with an older one.
+        io.launch { session?.setSound(options.sound) }
+    }
+
+    override suspend fun connect(credentials: Credentials, options: SessionOptions) = withContext(Dispatchers.IO) {
+        this@RustDeskProtocolEngine.options = options
         connectTo(credentials.copy(partnerId = credentials.partnerId.filterNot(Char::isWhitespace)))
     }
 
@@ -187,10 +215,14 @@ class RustDeskProtocolEngine(
             myId = "ultra-remote-android",
             myName = android.os.Build.MODEL ?: "Ultra Remote",
             slowNetwork = slow,
+            options = options,
         )
+        val player = SoundPlayer(slow)
+        sound = player
+        if (closed) player.release()
         session = s
         s.run(credentials.password.toByteArray(Charsets.UTF_8)) { ev ->
-            if (ev !is RustDeskSession.Event.VideoFrame && ev !is RustDeskSession.Event.Pointer) android.util.Log.i("UltraRemoteSession", "event: $ev")
+            if (ev !is RustDeskSession.Event.VideoFrame && ev !is RustDeskSession.Event.Pointer && ev !is RustDeskSession.Event.Sound) android.util.Log.i("UltraRemoteSession", "event: $ev")
             if (!closed) when (ev) {
                 is RustDeskSession.Event.Secured ->
                     _status.value = _status.value.copy(message = ev.note)
@@ -208,12 +240,18 @@ class RustDeskProtocolEngine(
                 is RustDeskSession.Event.Pointer -> pointerListener(ev.x - origin.x, ev.y - origin.y)
                 is RustDeskSession.Event.ControlAllowed ->
                     _status.update { it.copy(controlAllowed = ev.allowed) }
+                is RustDeskSession.Event.SoundAllowed ->
+                    _status.update { it.copy(soundAllowed = ev.allowed) }
+                is RustDeskSession.Event.SoundFormat -> player.setFormat(ev.sampleRate, ev.channels)
+                is RustDeskSession.Event.Sound -> if (options.sound) player.submit(ev.packet)
+                is RustDeskSession.Event.Copied -> copied.trySend(ev.text)
                 is RustDeskSession.Event.Rejected ->
                     _status.value = SessionStatus(SessionState.FAILED, message = "Login rejected: ${ev.reason}")
                 is RustDeskSession.Event.Error ->
                     _status.value = SessionStatus(SessionState.FAILED, message = ev.reason)
             }
         }
+        player.release()
     }
 
     override fun sendInput(event: InputEvent) {
@@ -224,6 +262,7 @@ class RustDeskProtocolEngine(
         closed = true
         io.cancel()
         video.release()
+        sound?.release()
         runCatching { transport?.close() }
         transport = null
         session = null

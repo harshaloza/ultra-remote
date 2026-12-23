@@ -70,7 +70,7 @@ input). Also: libsodium/JNA are not 16 KB page-aligned; Android warns about it o
 first frame ~0.3 s after login, 17-22 fps, over the relay on the same Wi-Fi. The picture survived a
 rotation, and resumed after leaving and reopening the app (new surface -> `refresh_video` keyframe).
 Frames are not acknowledged one by one (that seemed to cap a distant relay below 4 fps; 27 fps direct on the LAN after the change; relay not re-measured); audio is disabled at login. VP9 only.
-Not done: clipboard, audio, switching monitors.
+Not done then: clipboard, audio (both added in phase 2g), switching monitors.
 
 ### Phase 2c: control VERIFIED (2026-12-23 19:45, Galaxy A55)
 
@@ -203,3 +203,18 @@ Real mobile data, 21:39:33 (direct Tailscale path, not relayed): limit 20 -> 10 
 reacted, but the probe delay still reached 5-7 s several times at 10 fps, with the PC sending roughly
 0.4-0.8 Mbps. RustDesk's encoder targets a bitrate, so fewer frames alone do not send fewer bytes.
 Next step: lower the picture quality (custom_image_quality) together with the frame rate.
+
+### Phase 2g: sound and shared copied text (2026-12-23)
+
+Sound: the host sends 10 ms Opus packets (48 kHz stereo here) after `disable_audio = No`, and nothing
+while the PC is silent. `SoundPlayer` decodes them with MediaCodec; `SoundQueue` drops the oldest after
+a burst so sound can't fall behind the picture. Starts muted on metered networks. Copied text: plain
+text only, `Clipboard` messages, Zstandard when the host compresses it. The phone's text is sent only
+if copied within 5 minutes of connecting or later, and not when marked sensitive. Never log it.
+VERIFIED on the Galaxy A55 over Wi-Fi: sound played (22:32), text PC -> phone (22:30), text phone -> PC
+(confirmed by the user). Not measured: delay between sound and picture, sound on mobile data.
+
+Android closes an app's sockets about 5 s after another app comes to the front ("Software caused
+connection abort", 22:31:10), which breaks pasting on the phone. `SessionService`, a foreground service
+with a notification, is meant to prevent that; while away the host is asked for 1 fps, and the session
+ends after 10 minutes. This part is NOT yet tested on a phone.

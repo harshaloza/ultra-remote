@@ -2,6 +2,9 @@ package net.ultraremote.app.protocol.rustdesk
 
 import com.google.protobuf.ByteString
 import com.google.protobuf.InvalidProtocolBufferException
+import net.ultraremote.app.clipboard.ClipboardCodec
+import net.ultraremote.app.domain.model.SessionOptions
+import net.ultraremote.app.proto.Clipboard
 import net.ultraremote.app.proto.ImageQuality
 import net.ultraremote.app.proto.LoginRequest
 import net.ultraremote.app.proto.LoginResponse
@@ -36,6 +39,7 @@ class RustDeskSession(
     private val myName: String,
     /** True on mobile data: ask for a lighter picture and adapt the frame rate to the link. */
     private val slowNetwork: Boolean = false,
+    private val options: SessionOptions = SessionOptions(),
     private val channel: RustDeskSecureChannel = RustDeskSecureChannel(),
 ) {
     sealed interface Event {
@@ -46,6 +50,11 @@ class RustDeskSession(
         /** Pointer place on the host's whole desktop. */
         data class Pointer(val x: Int, val y: Int) : Event
         data class ControlAllowed(val allowed: Boolean) : Event
+        data class SoundAllowed(val allowed: Boolean) : Event
+        data class SoundFormat(val sampleRate: Int, val channels: Int) : Event
+        /** Not data classes, so that logging an event can't print what it carries. */
+        class Sound(val packet: ByteArray) : Event
+        class Copied(val text: String) : Event
         data class VideoFrame(val data: ByteArray, val key: Boolean, val ptsMs: Long, val codec: Codec) : Event
         data class Rejected(val reason: String) : Event
         data class Error(val reason: String) : Event
@@ -101,6 +110,9 @@ class RustDeskSession(
                             adaptFrameRate(msg.testDelay.lastDelay)
                         }
                     }
+                    Message.UnionCase.AUDIO_FRAME -> onEvent(Event.Sound(msg.audioFrame.data.toByteArray()))
+                    Message.UnionCase.CLIPBOARD -> emitCopied(listOf(msg.clipboard), onEvent)
+                    Message.UnionCase.MULTI_CLIPBOARDS -> emitCopied(msg.multiClipboards.clipboardsList, onEvent)
                     Message.UnionCase.CURSOR_POSITION ->
                         onEvent(Event.Pointer(msg.cursorPosition.x, msg.cursorPosition.y))
                     Message.UnionCase.MISC -> when (msg.misc.unionCase) {
@@ -108,8 +120,15 @@ class RustDeskSession(
                             onEvent(Event.DisplayOrigin(msg.misc.switchDisplay.x, msg.misc.switchDisplay.y))
                         Misc.UnionCase.PERMISSION_INFO -> {
                             val p = msg.misc.permissionInfo
-                            if (p.permission == PermissionInfo.Permission.Keyboard) onEvent(Event.ControlAllowed(p.enabled))
+                            when (p.permission) {
+                                PermissionInfo.Permission.Keyboard -> onEvent(Event.ControlAllowed(p.enabled))
+                                PermissionInfo.Permission.Audio -> onEvent(Event.SoundAllowed(p.enabled))
+                                PermissionInfo.Permission.Clipboard -> clipboardAllowed = p.enabled
+                                else -> {}
+                            }
                         }
+                        Misc.UnionCase.AUDIO_FORMAT ->
+                            onEvent(Event.SoundFormat(msg.misc.audioFormat.sampleRate, msg.misc.audioFormat.channels))
                         else -> {}
                     }
                     else -> { /* ignore unhandled message types for now */ }
@@ -123,7 +142,7 @@ class RustDeskSession(
     }
 
     private fun sendLogin(hashedPassword: ByteArray) {
-        val login = buildLoginRequest(peerId, hashedPassword, myId, myName, Random.nextLong(), slowNetwork)
+        val login = buildLoginRequest(peerId, hashedPassword, myId, myName, Random.nextLong(), slowNetwork, options)
         send(Message.newBuilder().setLoginRequest(login).build())
     }
 
@@ -146,8 +165,19 @@ class RustDeskSession(
         if (!loggedIn) return
         val fps = g.onReport(delayMs, frames)
         android.util.Log.d("UltraRemoteRate", "delay=$delayMs ms frames=$frames limit=${g.fps}${if (fps != null) " (changed)" else ""}")
-        if (fps != null) send(misc { setOption(OptionMessage.newBuilder().setCustomFps(fps)) })
+        if (fps != null && !away) sendFrameRate(fps)
     }
+
+    @Volatile private var away = false
+
+    /** While the picture isn't on screen, ask for next to none of it; the connection and sound go on. */
+    fun setAway(value: Boolean) {
+        if (away == value) return
+        away = value
+        if (loggedIn) runCatching { sendFrameRate(if (value) AWAY_FPS else governor?.fps ?: NORMAL_FPS) }
+    }
+
+    private fun sendFrameRate(fps: Int) = send(misc { setOption(OptionMessage.newBuilder().setCustomFps(fps)) })
 
     /** Ask the host for a full keyframe. Does nothing before login, when a keyframe comes anyway. */
     fun refreshVideo() {
@@ -157,6 +187,22 @@ class RustDeskSession(
     /** Send mouse or keyboard input. A dead connection is reported by the read loop, not here. */
     fun sendInput(msg: Message) {
         if (loggedIn) runCatching { send(msg) }
+    }
+
+    @Volatile private var clipboardAllowed = true
+
+    /** Give the PC text copied on the phone, unless either side has sharing switched off. */
+    fun sendCopied(text: String) {
+        if (loggedIn && options.shareClipboard && clipboardAllowed) runCatching { send(ClipboardCodec.message(text)) }
+    }
+
+    private fun emitCopied(items: List<Clipboard>, onEvent: (Event) -> Unit) {
+        if (options.shareClipboard) ClipboardCodec.text(items)?.let { onEvent(Event.Copied(it)) }
+    }
+
+    /** While off, the host sends no sound at all, so it costs no data. */
+    fun setSound(on: Boolean) {
+        if (loggedIn) runCatching { send(misc { setOption(OptionMessage.newBuilder().setDisableAudio(bool(!on))) }) }
     }
 
     /** @return true when logged in, false when the host rejected the login. */
@@ -204,9 +250,8 @@ class RustDeskSession(
     }
 
     companion object {
-        /** We only decode VP9 and don't play sound, so tell the host not to send anything else. */
+        /** We only decode VP9, so tell the host not to send anything else. */
         private val LOGIN_OPTIONS: OptionMessage = OptionMessage.newBuilder()
-            .setDisableAudio(OptionMessage.BoolOption.Yes)
             .setShowRemoteCursor(OptionMessage.BoolOption.Yes)
             .setSupportedDecoding(
                 SupportedDecoding.newBuilder().setAbilityVp9(1).setPrefer(SupportedDecoding.PreferCodec.VP9)
@@ -218,6 +263,12 @@ class RustDeskSession(
             .setImageQuality(ImageQuality.Low)
             .setCustomFps(FrameRateGovernor.START_FPS)
             .build()
+
+        private const val AWAY_FPS = 1
+        /** What the host uses when it isn't told anything. */
+        private const val NORMAL_FPS = 30
+
+        private fun bool(b: Boolean) = if (b) OptionMessage.BoolOption.Yes else OptionMessage.BoolOption.No
 
         fun misc(build: Misc.Builder.() -> Unit): Message =
             Message.newBuilder().setMisc(Misc.newBuilder().apply(build)).build()
@@ -233,6 +284,7 @@ class RustDeskSession(
             myName: String,
             sessionId: Long,
             slowNetwork: Boolean = false,
+            options: SessionOptions = SessionOptions(),
         ): LoginRequest = LoginRequest.newBuilder()
             .setUsername(peerId)
             .setPassword(ByteString.copyFrom(hashedPassword))
@@ -243,7 +295,11 @@ class RustDeskSession(
             .setVersion(RendezvousClient.CLIENT_VERSION)
             // No video_ack_required: waiting a round trip per frame makes distant relays crawl. The host
             // paces itself from the TEST_DELAY echoes instead, as it does for the official client.
-            .setOption(if (slowNetwork) SLOW_NETWORK_OPTIONS else LOGIN_OPTIONS)
+            .setOption(
+                (if (slowNetwork) SLOW_NETWORK_OPTIONS else LOGIN_OPTIONS).toBuilder()
+                    .setDisableAudio(bool(!options.sound))
+                    .setDisableClipboard(bool(!options.shareClipboard))
+            )
             .build()
     }
 }

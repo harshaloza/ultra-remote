@@ -1,8 +1,10 @@
 package net.ultraremote.app.protocol
 
 import android.view.Surface
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import net.ultraremote.app.domain.model.Credentials
+import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionStatus
 import net.ultraremote.app.input.InputEvent
 
@@ -20,13 +22,25 @@ interface ProtocolEngine {
     fun setVideoSurface(surface: Surface?)
 
     /** Begin a session: resolve via rendezvous, attempt P2P, fall back to relay, authenticate. */
-    suspend fun connect(credentials: Credentials)
+    suspend fun connect(credentials: Credentials, options: SessionOptions = SessionOptions())
 
     /** Called when the pointer is moved at the PC, in pixels of the shown screen. */
     fun setPointerListener(listener: (x: Int, y: Int) -> Unit)
 
     /** Queue a mouse/keyboard event for the peer. Never blocks; order is kept. */
     fun sendInput(event: InputEvent)
+
+    /** Text copied on the PC. Only the newest is kept when nobody is collecting. */
+    val copiedOnPc: Flow<String>
+
+    /** Put text copied on the phone on the PC's clipboard. */
+    fun sendCopied(text: String)
+
+    /** Switch the PC's sound on or off during the session. */
+    fun setSound(on: Boolean)
+
+    /** Tell the engine the user switched to another app, or came back. */
+    fun setAway(value: Boolean)
 
     /** Tear down the session and release transports/codecs. */
     suspend fun disconnect()

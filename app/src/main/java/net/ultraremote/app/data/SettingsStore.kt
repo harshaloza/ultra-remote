@@ -19,7 +19,24 @@ class SettingsStore(context: Context) {
         get() = prefs.getString(KEY_KEY, "") ?: ""
         set(value) = prefs.edit().putString(KEY_KEY, value).apply()
 
+    /** Play the PC's sound, except on mobile data, where it starts off every time. */
+    var sound: Boolean
+        get() = prefs.getBoolean(KEY_SOUND, true)
+        set(value) = prefs.edit().putBoolean(KEY_SOUND, value).apply()
+
+    var shareClipboard: Boolean
+        get() = prefs.getBoolean(KEY_CLIPBOARD, true)
+        set(value) = prefs.edit().putBoolean(KEY_CLIPBOARD, value).apply()
+
+    /** Whether the user has been asked to allow the "session running" notification. */
+    var askedToNotify: Boolean
+        get() = prefs.getBoolean(KEY_ASKED_NOTIFY, false)
+        set(value) = prefs.edit().putBoolean(KEY_ASKED_NOTIFY, value).apply()
+
     private companion object {
+        const val KEY_ASKED_NOTIFY = "asked_to_notify"
+        const val KEY_SOUND = "sound"
+        const val KEY_CLIPBOARD = "share_clipboard"
         const val KEY_HOST = "server_host"
         const val KEY_KEY = "server_key"
     }

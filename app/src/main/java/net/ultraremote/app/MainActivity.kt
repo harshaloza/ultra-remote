@@ -1,5 +1,6 @@
 package net.ultraremote.app
 
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -20,6 +21,7 @@ class MainActivity : ComponentActivity() {
         // The application context, because this outlives the activity.
         val network = applicationContext.getSystemService(ConnectivityManager::class.java)
         ConnectionManager.onMeteredNetwork = { network.isActiveNetworkMetered }
+        volumeControlStream = AudioManager.STREAM_MUSIC // the volume keys set the PC's sound
         enableEdgeToEdge()
         setContent {
             UltraRemoteTheme {

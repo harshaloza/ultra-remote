@@ -1,8 +1,12 @@
 package net.ultraremote.app.ui.remote
 
+import android.Manifest
 import android.content.res.Configuration
+import android.os.Build
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -11,12 +15,15 @@ import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,16 +44,24 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import net.ultraremote.app.connection.ConnectionManager
+import net.ultraremote.app.data.SettingsStore
+import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
+import net.ultraremote.app.service.SessionService
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -62,7 +77,36 @@ fun RemoteScreen(
     var trackpad by rememberSaveable { mutableStateOf(false) }
     var keyboardOpen by remember { mutableStateOf(false) }
 
-    LaunchedEffect(partnerId) { vm.connect(partnerId) }
+    val context = LocalContext.current
+    val settings = remember { SettingsStore(context) }
+    val share = remember { settings.shareClipboard }
+    val sound by vm.sound.collectAsStateWithLifecycle()
+
+    LaunchedEffect(partnerId) {
+        // Sound would compete with the picture for a slow link, so on mobile data it waits to be asked for.
+        vm.connect(partnerId, SessionOptions(settings.sound && !ConnectionManager.onMeteredNetwork(), share))
+    }
+    if (connected && share) SharedClipboard(vm.copiedOnPc, vm::sendCopied)
+
+    // Asked once, on the first connection; the session works either way.
+    val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(connected) {
+        if (connected && Build.VERSION.SDK_INT >= 33 && !settings.askedToNotify) {
+            settings.askedToNotify = true
+            askToNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    // Follows the status itself, not what is drawn: drawing pauses while another app is in front.
+    LaunchedEffect(vm) {
+        vm.status.map { it.state == SessionState.CONNECTED }.distinctUntilChanged().collect {
+            if (it) SessionService.start(context) else SessionService.stop(context)
+        }
+    }
+    DisposableEffect(vm) { onDispose { SessionService.stop(context) } }
+    LifecycleStartEffect(vm) {
+        vm.setAway(false)
+        onStopOrDispose { vm.setAway(true) }
+    }
 
     // Closing the phone keyboard with Back must also switch the Keys button off.
     val imeVisible = WindowInsets.isImeVisible
@@ -99,6 +143,14 @@ fun RemoteScreen(
                 enabled = control,
             ) { trackpad = !trackpad }
             ToolbarButton(Icons.Filled.Keyboard, "Keys", enabled = control) { keyboardOpen = !keyboardOpen }
+            ToolbarButton(
+                if (sound) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                if (sound) "Sound" else "Muted",
+                enabled = connected && status.soundAllowed,
+            ) {
+                vm.setSound(!sound)
+                if (!ConnectionManager.onMeteredNetwork()) settings.sound = !sound
+            }
             ToolbarButton(Icons.Filled.PowerSettingsNew, "End") {
                 vm.disconnect()
                 onDisconnect()
