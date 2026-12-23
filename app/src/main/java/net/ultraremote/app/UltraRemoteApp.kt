@@ -9,6 +9,7 @@ import androidx.navigation.navArgument
 import net.ultraremote.app.ui.connect.ConnectScreen
 import net.ultraremote.app.ui.remote.RemoteScreen
 import net.ultraremote.app.ui.settings.SettingsScreen
+import net.ultraremote.app.ui.theme.UltraRemoteTheme
 
 object Routes {
     const val CONNECT = "connect"
@@ -35,10 +36,13 @@ fun UltraRemoteApp() {
             arguments = listOf(navArgument("partnerId") { type = NavType.StringType }),
         ) { entry ->
             val partnerId = entry.arguments?.getString("partnerId").orEmpty()
-            RemoteScreen(
-                partnerId = partnerId,
-                onDisconnect = { nav.popBackStack(Routes.CONNECT, inclusive = false) },
-            )
+            // Always dark: the bars around a PC's picture shouldn't compete with it.
+            UltraRemoteTheme(darkTheme = true) {
+                RemoteScreen(
+                    partnerId = partnerId,
+                    onDisconnect = { nav.popBackStack(Routes.CONNECT, inclusive = false) },
+                )
+            }
         }
     }
 }

@@ -3,10 +3,13 @@ package net.ultraremote.app.session
 import android.view.Surface
 import kotlinx.coroutines.flow.StateFlow
 import net.ultraremote.app.domain.model.Credentials
+import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionStatus
+import net.ultraremote.app.input.InputEvent
 import net.ultraremote.app.input.KeyboardController
 import net.ultraremote.app.input.MouseController
+import net.ultraremote.app.input.RemoteKey
 import net.ultraremote.app.protocol.ProtocolEngine
 
 /**
@@ -22,6 +25,14 @@ class SessionManager(private val engine: ProtocolEngine) {
 
     val copiedOnPc = engine.copiedOnPc
     fun sendCopied(text: String) = engine.sendCopied(text)
+    fun showDisplay(index: Int) = engine.showDisplay(index)
+    fun setQuality(quality: PictureQuality) = engine.setQuality(quality)
+    fun restartPc() = engine.restartPc()
+    fun lockPc() = engine.sendInput(InputEvent.Key(RemoteKey.LOCK_PC))
+    fun ctrlAltDel() = engine.sendInput(InputEvent.Key(RemoteKey.CTRL_ALT_DEL))
+    fun taskManager() = engine.sendInput(
+        InputEvent.Key(RemoteKey.ESCAPE, setOf(InputEvent.Modifier.CTRL, InputEvent.Modifier.SHIFT))
+    )
     fun setAway(value: Boolean) = engine.setAway(value)
     fun setSound(on: Boolean) = engine.setSound(on)
 

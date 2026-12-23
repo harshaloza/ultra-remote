@@ -29,8 +29,11 @@ object InputMapper {
             mouse((if (event.down) DOWN else UP) or (button shl 3), event.x + originX, event.y + originY)
         }
         is InputEvent.MouseWheel -> mouse(WHEEL, 0, event.notches)
-        // `press` makes the host do key down and key up.
-        is InputEvent.Key -> key(event.modifiers) { setPress(true).setControlKey(controlKey(event.key)) }
+        is InputEvent.Key -> key(event.modifiers) {
+            // `press` makes the host do key down and key up; requests to RustDesk itself are sent once.
+            if (event.key == RemoteKey.CTRL_ALT_DEL || event.key == RemoteKey.LOCK_PC) setDown(true) else setPress(true)
+            setControlKey(controlKey(event.key))
+        }
         is InputEvent.Shortcut -> key(event.modifiers) { setPress(true).setChr(event.char.code) }
         is InputEvent.Text -> key(emptySet()) { setSeq(event.text) }
     }
@@ -69,5 +72,7 @@ object InputMapper {
         RemoteKey.RIGHT -> ControlKey.RightArrow
         RemoteKey.F5 -> ControlKey.F5
         RemoteKey.F11 -> ControlKey.F11
+        RemoteKey.CTRL_ALT_DEL -> ControlKey.CtrlAltDel
+        RemoteKey.LOCK_PC -> ControlKey.LockScreen
     }
 }

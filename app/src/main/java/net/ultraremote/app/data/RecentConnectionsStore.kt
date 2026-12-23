@@ -25,14 +25,22 @@ class RecentConnectionsStore(context: Context) {
         }.sortedByDescending { it.lastConnectedEpochMs }
     }
 
+    /** Puts the PC first in the list. It keeps the name it had, and [alias] is used only if it had none. */
     fun remember(partnerId: String, alias: String = "") {
         if (partnerId.isBlank()) return
+        val name = load().firstOrNull { it.partnerId == partnerId }?.alias.orEmpty().ifBlank { alias }
         val existing = load().filterNot { it.partnerId == partnerId }
         val updated = (listOf(
-            RecentConnection(partnerId, alias, System.currentTimeMillis())
+            RecentConnection(partnerId, clean(name), System.currentTimeMillis())
         ) + existing).take(MAX_ENTRIES)
         save(updated)
     }
+
+    fun rename(partnerId: String, alias: String) =
+        save(load().map { if (it.partnerId == partnerId) it.copy(alias = clean(alias)) else it })
+
+    /** Names come from the user or the PC; these characters separate the stored fields. */
+    private fun clean(name: String) = name.filterNot { it.isISOControl() }.take(60)
 
     fun remove(partnerId: String) = save(load().filterNot { it.partnerId == partnerId })
 

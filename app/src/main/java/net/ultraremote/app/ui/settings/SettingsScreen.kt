@@ -1,45 +1,33 @@
 package net.ultraremote.app.ui.settings
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.SettingsStore
 import net.ultraremote.app.protocol.rustdesk.RustDeskProtocolEngine
-import androidx.compose.material3.TextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val store = remember { SettingsStore(context) }
     var host by remember { mutableStateOf(ConnectionManager.rendezvousHost) }
     var key by remember { mutableStateOf(ConnectionManager.serverKey) }
-    var share by remember { mutableStateOf(SettingsStore(context).shareClipboard) }
+    var share by remember { mutableStateOf(store.shareClipboard) }
+    var sound by remember { mutableStateOf(store.sound) }
+    val changed = host != ConnectionManager.rendezvousHost || key != ConnectionManager.serverKey
+    val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
 
     Scaffold(
         topBar = {
@@ -54,60 +42,97 @@ fun SettingsScreen(onBack: () -> Unit) {
         },
     ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(20.dp),
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding()
+                .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Rendezvous / ID server", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Use RustDesk's public server, or point at your own self-hosted hbbs for full control.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = host,
-                onValueChange = { host = it.trim() },
-                label = { Text("Server host") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = key,
-                onValueChange = { key = it.trim() },
-                label = { Text("Key (leave blank for the public server)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(16.dp))
-            OutlinedButton(
-                onClick = {
-                    if (host.isNotBlank()) ConnectionManager.rendezvousHost = host
-                    ConnectionManager.serverKey = key
-                    SettingsStore(context).apply { serverHost = host; serverKey = key }
-                    onBack()
-                },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Save") }
-            TextButton(
-                onClick = {
-                    host = RustDeskProtocolEngine.DEFAULT_RENDEZVOUS
-                    key = ""
-                },
-                enabled = host != RustDeskProtocolEngine.DEFAULT_RENDEZVOUS || key.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Fill in RustDesk's public server") }
-            Spacer(Modifier.height(24.dp))
-            Text("During a session", style = MaterialTheme.typography.titleMedium)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Share copied text")
-                    Text(
-                        "Text you copy on the phone can be pasted on the PC, and the other way round. Used from the next connection.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+            Section("During a session") {
+                Toggle("Share copied text", "Copy on one device and paste on the other.", share) {
+                    share = it; store.shareClipboard = it
                 }
-                Switch(checked = share, onCheckedChange = { share = it; SettingsStore(context).shareClipboard = it })
+                Spacer(Modifier.height(16.dp))
+                Toggle("Play the PC's sound", "On mobile data it starts muted, to keep the picture smooth.", sound) {
+                    sound = it; store.sound = it
+                }
+                Spacer(Modifier.height(12.dp))
+                Note("Changes apply from the next connection.")
+            }
+            Section("Server") {
+                Note("The server helps this phone find your PC. Both must use the same one.")
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it.trim() },
+                    label = { Text("Address") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = key,
+                    onValueChange = { key = it.trim() },
+                    label = { Text("Key") },
+                    supportingText = { Text("Leave empty for RustDesk's public server") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        ConnectionManager.rendezvousHost = host
+                        ConnectionManager.serverKey = key
+                        store.serverHost = host
+                        store.serverKey = key
+                        onBack()
+                    },
+                    enabled = changed && host.isNotBlank(),
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Save server") }
+                TextButton(
+                    onClick = { host = RustDeskProtocolEngine.DEFAULT_RENDEZVOUS; key = "" },
+                    enabled = host != RustDeskProtocolEngine.DEFAULT_RENDEZVOUS || key.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Fill in RustDesk's public server") }
+            }
+            Section("About") {
+                Text("Ultra Remote $version", style = MaterialTheme.typography.bodyLarge)
+                Note("Free software under the GNU AGPL v3. Works with RustDesk and uses parts of it; not made or supported by RustDesk.")
             }
         }
     }
 }
+
+@Composable
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(bottom = 20.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.large) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), content = content)
+        }
+    }
+}
+
+@Composable
+private fun Toggle(title: String, note: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Note(note)
+        }
+        Switch(checked = on, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun Note(text: String) = Text(
+    text,
+    style = MaterialTheme.typography.bodySmall,
+    color = MaterialTheme.colorScheme.onSurfaceVariant,
+    modifier = Modifier.padding(top = 2.dp),
+)

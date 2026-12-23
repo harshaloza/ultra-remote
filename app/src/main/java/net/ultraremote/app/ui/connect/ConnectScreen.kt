@@ -1,41 +1,41 @@
 package net.ultraremote.app.ui.connect
 
+import android.text.format.DateUtils
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
+import net.ultraremote.app.R
 import net.ultraremote.app.connection.ConnectionManager
+import net.ultraremote.app.domain.model.RecentConnection
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ConnectScreen(
     onConnect: (partnerId: String) -> Unit,
@@ -45,38 +45,113 @@ fun ConnectScreen(
     val partnerId by vm.partnerId.collectAsStateWithLifecycle()
     val password by vm.password.collectAsStateWithLifecycle()
     val recent by vm.recent.collectAsStateWithLifecycle()
+    val passwordFocus = remember { FocusRequester() }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Ultra Remote") },
-                actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 20.dp),
+    // A session just ended may have taught us the PC's name.
+    LifecycleResumeEffect(vm) {
+        vm.reload()
+        onPauseOrDispose { }
+    }
+
+    fun connect() {
+        if (!vm.canConnect) return
+        vm.remember(partnerId)
+        ConnectionManager.offerPassword(password)
+        vm.onPasswordChange("") // one-time passwords change after every session
+        onConnect(partnerId)
+    }
+
+    Scaffold { padding ->
+        LazyColumn(
+            state = list,
+            modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Control a Windows PC with its Partner ID and password.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.height(20.dp))
+            item {
+                Row(Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painterResource(R.drawable.ic_session), contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp),
+                    )
+                    Text(
+                        "Ultra Remote",
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.weight(1f).padding(start = 12.dp),
+                    )
+                    IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
+                }
+                Spacer(Modifier.height(20.dp))
+                ConnectForm(partnerId, password, passwordFocus, vm, ::connect)
+                Spacer(Modifier.height(28.dp))
+                Text(
+                    "Your PCs",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                if (recent.isEmpty()) {
+                    Text(
+                        "PCs you connect to are kept here, so next time you only need the password.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth(),
+                    )
+                }
+            }
+            items(recent, key = { it.partnerId }) { pc ->
+                PcRow(
+                    pc,
+                    onPick = {
+                        vm.pick(pc)
+                        scope.launch {
+                            list.scrollToItem(0)
+                            passwordFocus.requestFocus()
+                        }
+                    },
+                    onRename = { vm.rename(pc.partnerId, it) },
+                    onRemove = { vm.forget(pc.partnerId) },
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+    }
+}
 
+@Composable
+private fun ConnectForm(
+    partnerId: String,
+    password: String,
+    passwordFocus: FocusRequester,
+    vm: ConnectViewModel,
+    connect: () -> Unit,
+) {
+    var visible by remember { mutableStateOf(false) }
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        modifier = Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Text("Connect to a PC", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Enter the ID and password shown in RustDesk on the PC.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(16.dp))
             OutlinedTextField(
                 value = partnerId,
                 onValueChange = vm::onPartnerIdChange,
-                label = { Text("Partner ID") },
+                label = { Text("PC's ID") },
                 singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                // Not digits only: RustDesk lets people choose an ID with letters.
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next,
+                ),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
@@ -85,56 +160,88 @@ fun ConnectScreen(
                 onValueChange = vm::onPasswordChange,
                 label = { Text("Password") },
                 singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(16.dp))
-            OutlinedButton(
-                onClick = {
-                    if (vm.canConnect) {
-                        vm.remember(partnerId)
-                        ConnectionManager.offerPassword(password)
-                        onConnect(partnerId)
+                shape = MaterialTheme.shapes.medium,
+                visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { visible = !visible }) {
+                        Icon(
+                            if (visible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (visible) "Hide password" else "Show password",
+                        )
                     }
                 },
-                enabled = vm.canConnect,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Connect") }
+                keyboardOptions = KeyboardOptions(
+                    autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go,
+                ),
+                keyboardActions = KeyboardActions(onGo = { connect() }),
+                modifier = Modifier.fillMaxWidth().focusRequester(passwordFocus),
+            )
+            Spacer(Modifier.height(20.dp))
+            Button(
+                onClick = connect,
+                enabled = partnerId.isNotBlank(),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) { Text("Connect", style = MaterialTheme.typography.titleMedium) }
+        }
+    }
+}
 
-            Spacer(Modifier.height(24.dp))
-            Text("Recent connections", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-
-            if (recent.isEmpty()) {
+@Composable
+private fun PcRow(pc: RecentConnection, onPick: () -> Unit, onRename: (String) -> Unit, onRemove: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    val id = groupedId(pc.partnerId)
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.widthIn(max = MAX_WIDTH).fillMaxWidth(),
+    ) {
+        Row(Modifier.clickable(onClick = onPick).padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.small),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Filled.Computer, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(
-                    "No recent connections yet",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    pc.alias.ifBlank { id },
+                    style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(recent, key = { it.partnerId }) { conn ->
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                ListItem(
-                                    leadingContent = {
-                                        Icon(Icons.Filled.Computer, contentDescription = null)
-                                    },
-                                    headlineContent = { Text(conn.partnerId) },
-                                    supportingContent = {
-                                        if (conn.alias.isNotBlank()) Text(conn.alias)
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable {
-                                            vm.pick(conn) // fills the ID; the password is still needed
-                                        },
-                                )
-                            }
-                        }
-                    }
+                val used = remember(pc.lastConnectedEpochMs) {
+                    val now = System.currentTimeMillis()
+                    if (now - pc.lastConnectedEpochMs < DateUtils.MINUTE_IN_MILLIS) "Just now"
+                    else DateUtils.getRelativeTimeSpanString(pc.lastConnectedEpochMs, now, DateUtils.MINUTE_IN_MILLIS)
+                }
+                Text(
+                    if (pc.alias.isBlank()) "$used" else "$id  ·  $used",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${pc.alias.ifBlank { id }}") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
+                    DropdownMenuItem(text = { Text("Remove from list") }, onClick = { menu = false; onRemove() })
                 }
             }
         }
     }
+    if (renaming) {
+        var name by remember { mutableStateOf(pc.alias) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text("Rename PC") },
+            text = { OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true) },
+            confirmButton = { TextButton(onClick = { renaming = false; onRename(name.trim()) }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
+        )
+    }
 }
+
+/** 246813579 as "246 813 579", the way RustDesk shows it on the PC. */
+fun groupedId(id: String): String =
+    if (id.length < 4 || !id.all { it in '0'..'9' }) id
+    else id.reversed().chunked(3).joinToString(" ").reversed()
+
+private val MAX_WIDTH = 520.dp

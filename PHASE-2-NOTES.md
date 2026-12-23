@@ -70,7 +70,7 @@ input). Also: libsodium/JNA are not 16 KB page-aligned; Android warns about it o
 first frame ~0.3 s after login, 17-22 fps, over the relay on the same Wi-Fi. The picture survived a
 rotation, and resumed after leaving and reopening the app (new surface -> `refresh_video` keyframe).
 Frames are not acknowledged one by one (that seemed to cap a distant relay below 4 fps; 27 fps direct on the LAN after the change; relay not re-measured); audio is disabled at login. VP9 only.
-Not done then: clipboard, audio (both added in phase 2g), switching monitors.
+Not done then: clipboard, audio (both added in phase 2g), switching monitors (phase 2h).
 
 ### Phase 2c: control VERIFIED (2026-12-23 19:45, Galaxy A55)
 
@@ -219,3 +219,16 @@ connection abort", 22:31:10), which breaks pasting on the phone. `SessionService
 with a notification, prevents that; while away the host is asked for 1 fps, and the session ends after
 10 minutes. VERIFIED on Wi-Fi: 14 s in another app (22:42:26-22:42:40) on one connection, picture back
 1.3 s after returning and at 27 fps again. Not tested: the 10 minute limit, and mobile data.
+
+### Phase 2h: session menu, new look and icon (2026-12-23, version 0.3.0)
+
+"More" during a session opens a menu: picture quality (`OptionMessage.image_quality`), the PC's screens
+when there are several (`SwitchDisplay` without a size, because with one the host changes that screen's
+resolution), Task Manager (Ctrl+Shift+Esc), Ctrl+Alt+Del, lock and restart. Lock and Ctrl+Alt+Del are
+sent as one key-down, like RustDesk's own client. Ctrl+Alt+Del is offered only when `sas_enabled` says
+RustDesk runs as an installed service; without that nobody can reach the Windows sign-in screen from the
+phone either, so lock and restart warn about it. Restart is `force_reboot`: unsaved work is lost.
+
+VERIFIED: 38 unit tests, and the real screens drawn on the PC with Robolectric (light, dark, landscape,
+both questions, the quality choice). NOT YET TESTED in a live session: everything in the menu. Switching
+screens needs a PC with two monitors; this one has one.

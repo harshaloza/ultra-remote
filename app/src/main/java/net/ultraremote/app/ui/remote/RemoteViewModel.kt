@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.domain.model.Credentials
+import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.service.SessionService
 import net.ultraremote.app.session.SessionManager
@@ -35,6 +36,13 @@ class RemoteViewModel : ViewModel() {
         _sound.value = on
         session.setSound(on)
     }
+
+    fun showDisplay(index: Int) = session.showDisplay(index)
+    fun setQuality(quality: PictureQuality) = session.setQuality(quality)
+    fun taskManager() = session.taskManager()
+    fun ctrlAltDel() = session.ctrlAltDel()
+    fun lockPc() = session.lockPc()
+    fun restartPc() = session.restartPc()
 
     private var awayTimer: Job? = null
 

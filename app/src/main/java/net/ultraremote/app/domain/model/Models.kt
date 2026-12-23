@@ -22,6 +22,12 @@ enum class SessionState {
     FAILED,
 }
 
+/** One of the PC's screens. */
+data class RemoteDisplay(val width: Int, val height: Int)
+
+/** What to give up when the network can't carry everything. */
+enum class PictureQuality { SHARP, BALANCED, FAST }
+
 data class SessionStatus(
     val state: SessionState = SessionState.IDLE,
     val transport: TransportKind = TransportKind.NONE,
@@ -34,6 +40,17 @@ data class SessionStatus(
     val controlAllowed: Boolean = true,
     /** False when the PC's settings don't allow sending its sound. */
     val soundAllowed: Boolean = true,
+    val restartAllowed: Boolean = true,
+    /** The PC's own name. */
+    val hostName: String = "",
+    val displays: List<RemoteDisplay> = emptyList(),
+    val currentDisplay: Int = 0,
+    /**
+     * True when RustDesk runs on the PC as an installed service. Only then does Ctrl+Alt+Del work,
+     * and can the Windows sign-in screen be seen and used from here.
+     */
+    val signInScreenReachable: Boolean = false,
+    val quality: PictureQuality = PictureQuality.BALANCED,
 )
 
 /** What the user wants from a session, besides picture and control. */

@@ -1,5 +1,6 @@
 package net.ultraremote.app
 
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.os.Bundle
@@ -28,5 +29,11 @@ class MainActivity : ComponentActivity() {
                 UltraRemoteApp()
             }
         }
+    }
+
+    /** Switching between light and dark doesn't restart the app, so the bar symbols are recoloured here. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enableEdgeToEdge()
     }
 }

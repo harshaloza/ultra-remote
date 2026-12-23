@@ -3,6 +3,8 @@ package net.ultraremote.app.protocol.rustdesk
 import com.google.protobuf.ByteString
 import com.google.protobuf.InvalidProtocolBufferException
 import net.ultraremote.app.clipboard.ClipboardCodec
+import net.ultraremote.app.domain.model.PictureQuality
+import net.ultraremote.app.domain.model.RemoteDisplay
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.proto.Clipboard
 import net.ultraremote.app.proto.ImageQuality
@@ -11,9 +13,11 @@ import net.ultraremote.app.proto.LoginResponse
 import net.ultraremote.app.proto.Message
 import net.ultraremote.app.proto.Misc
 import net.ultraremote.app.proto.OptionMessage
+import net.ultraremote.app.proto.PeerInfo
 import net.ultraremote.app.proto.PermissionInfo
 import net.ultraremote.app.proto.PublicKey
 import net.ultraremote.app.proto.SupportedDecoding
+import net.ultraremote.app.proto.SwitchDisplay
 import net.ultraremote.app.proto.VideoFrame
 import net.ultraremote.app.transport.Transport
 import kotlin.random.Random
@@ -44,7 +48,11 @@ class RustDeskSession(
 ) {
     sealed interface Event {
         data class Secured(val note: String) : Event
-        data class LoggedIn(val width: Int, val height: Int, val host: String) : Event
+        data class LoggedIn(val width: Int, val height: Int, val host: String, val signInScreenReachable: Boolean) : Event
+        data class Displays(val all: List<RemoteDisplay>) : Event
+        /** The host now shows another screen, or the shown one changed size. */
+        data class DisplayShown(val index: Int, val width: Int, val height: Int) : Event
+        data class RestartAllowed(val allowed: Boolean) : Event
         /** Where the shown display sits on the host's whole desktop. */
         data class DisplayOrigin(val x: Int, val y: Int) : Event
         /** Pointer place on the host's whole desktop. */
@@ -103,6 +111,8 @@ class RustDeskSession(
                         // On rejection stop here, so the reason isn't replaced by "Connection closed".
                         if (!handleLoginResponse(msg.loginResponse, onEvent)) return
                     Message.UnionCase.VIDEO_FRAME -> emitVideo(msg, onEvent)
+                    // After login: a screen was plugged in or unplugged.
+                    Message.UnionCase.PEER_INFO -> onEvent(Event.Displays(displaysOf(msg.peerInfo)))
                     Message.UnionCase.TEST_DELAY -> {
                         // The host's latency probe / keep-alive: echo it back unchanged.
                         if (!msg.testDelay.fromClient) {
@@ -116,13 +126,16 @@ class RustDeskSession(
                     Message.UnionCase.CURSOR_POSITION ->
                         onEvent(Event.Pointer(msg.cursorPosition.x, msg.cursorPosition.y))
                     Message.UnionCase.MISC -> when (msg.misc.unionCase) {
-                        Misc.UnionCase.SWITCH_DISPLAY ->
-                            onEvent(Event.DisplayOrigin(msg.misc.switchDisplay.x, msg.misc.switchDisplay.y))
+                        Misc.UnionCase.SWITCH_DISPLAY -> msg.misc.switchDisplay.let {
+                            onEvent(Event.DisplayOrigin(it.x, it.y))
+                            onEvent(Event.DisplayShown(it.display, it.width, it.height))
+                        }
                         Misc.UnionCase.PERMISSION_INFO -> {
                             val p = msg.misc.permissionInfo
                             when (p.permission) {
                                 PermissionInfo.Permission.Keyboard -> onEvent(Event.ControlAllowed(p.enabled))
                                 PermissionInfo.Permission.Audio -> onEvent(Event.SoundAllowed(p.enabled))
+                                PermissionInfo.Permission.Restart -> onEvent(Event.RestartAllowed(p.enabled))
                                 PermissionInfo.Permission.Clipboard -> clipboardAllowed = p.enabled
                                 else -> {}
                             }
@@ -179,6 +192,25 @@ class RustDeskSession(
 
     private fun sendFrameRate(fps: Int) = send(misc { setOption(OptionMessage.newBuilder().setCustomFps(fps)) })
 
+    fun showDisplay(index: Int) {
+        // No width or height: with them the host would also change that screen's resolution.
+        if (loggedIn) runCatching { send(misc { setSwitchDisplay(SwitchDisplay.newBuilder().setDisplay(index)) }) }
+    }
+
+    fun setQuality(quality: PictureQuality) {
+        val wire = when (quality) {
+            PictureQuality.SHARP -> ImageQuality.Best
+            PictureQuality.BALANCED -> ImageQuality.Balanced
+            PictureQuality.FAST -> ImageQuality.Low
+        }
+        if (loggedIn) runCatching { send(misc { setOption(OptionMessage.newBuilder().setImageQuality(wire)) }) }
+    }
+
+    /** Restarts Windows at once, without waiting for open programs. */
+    fun restartPc() {
+        if (loggedIn) runCatching { send(misc { setRestartRemoteDevice(true) }) }
+    }
+
     /** Ask the host for a full keyframe. Does nothing before login, when a keyframe comes anyway. */
     fun refreshVideo() {
         if (loggedIn) runCatching { send(misc { setRefreshVideo(true) }) }
@@ -219,8 +251,11 @@ class RustDeskSession(
                         width = d?.width ?: 0,
                         height = d?.height ?: 0,
                         host = resp.peerInfo.hostname,
+                        signInScreenReachable = resp.peerInfo.sasEnabled,
                     )
                 )
+                onEvent(Event.Displays(displaysOf(resp.peerInfo)))
+                if (d != null) onEvent(Event.DisplayShown(displays.indexOf(d), d.width, d.height))
             }
             else -> onEvent(Event.Rejected("Empty login response"))
         }
@@ -269,6 +304,8 @@ class RustDeskSession(
         private const val NORMAL_FPS = 30
 
         private fun bool(b: Boolean) = if (b) OptionMessage.BoolOption.Yes else OptionMessage.BoolOption.No
+
+        fun displaysOf(info: PeerInfo): List<RemoteDisplay> = info.displaysList.map { RemoteDisplay(it.width, it.height) }
 
         fun misc(build: Misc.Builder.() -> Unit): Message =
             Message.newBuilder().setMisc(Misc.newBuilder().apply(build)).build()

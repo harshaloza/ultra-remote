@@ -31,6 +31,13 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
         _recent.value = store.load()
     }
 
+    fun reload() { _recent.value = store.load() }
+
+    fun rename(partnerId: String, name: String) {
+        store.rename(partnerId, name)
+        reload()
+    }
+
     fun forget(partnerId: String) {
         store.remove(partnerId)
         _recent.value = store.load()

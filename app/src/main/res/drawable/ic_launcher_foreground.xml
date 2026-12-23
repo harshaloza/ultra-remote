@@ -1,16 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- A U holding a mouse pointer. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <!-- Monitor body -->
-    <path android:fillColor="#3B82F6"
-        android:pathData="M30,36h48a4,4 0 0 1 4,4v26a4,4 0 0 1 -4,4h-48a4,4 0 0 1 -4,-4v-26a4,4 0 0 1 4,-4z" />
-    <path android:fillColor="#0E1420"
-        android:pathData="M32,42h44v22h-44z" />
-    <!-- Stand -->
-    <path android:fillColor="#3B82F6"
-        android:pathData="M46,70h16v4h-16z M40,76h28v3h-28z" />
-    <!-- Cursor arrow -->
+    <path android:strokeColor="#8FE5D6" android:strokeWidth="8.5" android:strokeLineCap="round"
+        android:pathData="M33,36v20a21,21 0 0 0 42,0v-20" />
     <path android:fillColor="#FFFFFF"
-        android:pathData="M48,46l0,16l4,-4l3,7l3,-1l-3,-7l6,0z" />
+        android:pathData="M44,32v29.5l6.8,-6.3l4.3,10l5,-2.2l-4.3,-9.8h9.2z" />
 </vector>

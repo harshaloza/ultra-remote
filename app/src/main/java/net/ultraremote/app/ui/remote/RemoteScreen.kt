@@ -1,10 +1,18 @@
 package net.ultraremote.app.ui.remote
 
+import android.app.Activity
 import android.Manifest
 import android.content.res.Configuration
 import android.os.Build
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.core.view.WindowCompat
+import net.ultraremote.app.data.RecentConnectionsStore
+import net.ultraremote.app.ui.connect.groupedId
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -103,6 +111,19 @@ fun RemoteScreen(
         }
     }
     DisposableEffect(vm) { onDispose { SessionService.stop(context) } }
+    // Next time the list can show the PC's name instead of only its ID.
+    LaunchedEffect(status.hostName) {
+        if (status.hostName.isNotBlank()) RecentConnectionsStore(context).remember(partnerId, status.hostName)
+    }
+    val activity = context as? Activity
+    DisposableEffect(activity, LocalConfiguration.current) {
+        val bars = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val before = bars?.isAppearanceLightStatusBars ?: false
+        bars?.isAppearanceLightStatusBars = false // white symbols on the black around the picture
+        onDispose { bars?.isAppearanceLightStatusBars = before }
+    }
+    var menuOpen by remember { mutableStateOf(false) }
+    if (menuOpen && connected) SessionMenu(status, vm, onClose = { menuOpen = false })
     LifecycleStartEffect(vm) {
         vm.setAway(false)
         onStopOrDispose { vm.setAway(true) }
@@ -131,7 +152,10 @@ fun RemoteScreen(
         }
         // One Box for the picture in both orientations, so rotating doesn't recreate the video surface.
         Box(Modifier.fillMaxSize().then(room), contentAlignment = Alignment.Center) {
-            RemotePicture(status, partnerId, vm, trackpad, covered)
+            RemotePicture(status, partnerId, vm, trackpad, covered) {
+                vm.disconnect()
+                onDisconnect()
+            }
         }
         if (connected) KeyboardCapture(keyboardOpen, vm.keyboard)
 
@@ -151,12 +175,13 @@ fun RemoteScreen(
                 vm.setSound(!sound)
                 if (!ConnectionManager.onMeteredNetwork()) settings.sound = !sound
             }
+            ToolbarButton(Icons.Filled.Tune, "More", enabled = connected) { menuOpen = true }
             ToolbarButton(Icons.Filled.PowerSettingsNew, "End") {
                 vm.disconnect()
                 onDisconnect()
             }
         }
-        val bar = Modifier.background(MaterialTheme.colorScheme.surface)
+        val bar = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
         if (landscape) {
             Column(
                 bar.align(Alignment.CenterEnd).fillMaxHeight().width(TOOLBAR_SIZE),
@@ -187,6 +212,7 @@ private fun RemotePicture(
     vm: RemoteViewModel,
     trackpad: Boolean,
     covered: Int,
+    onLeave: () -> Unit,
 ) {
     val failed = status.state == SessionState.FAILED || status.state == SessionState.DISCONNECTED
     if (status.state == SessionState.CONNECTED && status.remoteWidth > 0 && status.remoteHeight > 0) {
@@ -247,28 +273,48 @@ private fun RemotePicture(
         }
         if (status.videoShown) return
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        if (!failed) {
+    Column(Modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (failed) {
+            Icon(
+                Icons.Filled.LinkOff, contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp),
+            )
+        } else {
             CircularProgressIndicator()
-            Spacer(Modifier.height(16.dp))
         }
+        Spacer(Modifier.height(20.dp))
         Text(
             when {
-                status.state == SessionState.CONNECTED -> "Connected. Waiting for the picture…"
-                status.message.isNotBlank() -> status.message
-                failed -> "Disconnected"
-                else -> "Connecting to $partnerId…"
+                failed -> "Not connected"
+                status.state == SessionState.CONNECTED -> "Waiting for the picture"
+                else -> "Connecting to ${groupedId(partnerId)}"
             },
-            color = Color(0xFFE6ECF5),
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 24.dp),
         )
+        val detail = status.message.takeIf { it.isNotBlank() && status.state != SessionState.CONNECTED }
+        if (detail != null) {
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        if (failed) {
+            FilledTonalButton(onClick = onLeave, modifier = Modifier.padding(top = 20.dp)) { Text("Back to your PCs") }
+        }
     }
 }
 
 @Composable
 private fun ToolbarButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    TextButton(onClick = onClick, enabled = enabled) {
+    TextButton(
+        onClick = onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = label)
             Text(label, style = MaterialTheme.typography.labelSmall)

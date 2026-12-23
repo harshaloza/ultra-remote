@@ -4,6 +4,7 @@ import android.view.Surface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import net.ultraremote.app.domain.model.Credentials
+import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionStatus
 import net.ultraremote.app.input.InputEvent
@@ -38,6 +39,14 @@ interface ProtocolEngine {
 
     /** Switch the PC's sound on or off during the session. */
     fun setSound(on: Boolean)
+
+    /** Show another of the PC's screens, by its place in [SessionStatus.displays]. */
+    fun showDisplay(index: Int)
+
+    fun setQuality(quality: PictureQuality)
+
+    /** Restart the PC at once; unsaved work there is lost. */
+    fun restartPc()
 
     /** Tell the engine the user switched to another app, or came back. */
     fun setAway(value: Boolean)

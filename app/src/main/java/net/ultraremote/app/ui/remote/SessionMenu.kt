@@ -1,0 +1,140 @@
+package net.ultraremote.app.ui.remote
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import net.ultraremote.app.domain.model.PictureQuality
+import net.ultraremote.app.domain.model.SessionStatus
+
+private enum class Confirm { LOCK, RESTART }
+
+/** Everything for a running session that doesn't need a button of its own on screen. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SessionMenu(status: SessionStatus, vm: RemoteViewModel, onClose: () -> Unit) {
+    var confirm by remember { mutableStateOf<Confirm?>(null) }
+
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+            Text(status.hostName.ifBlank { "Session" }, style = MaterialTheme.typography.titleLarge)
+            Text(
+                "${status.remoteWidth} × ${status.remoteHeight}",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Heading("Picture")
+            Choices(
+                listOf("Sharp", "Balanced", "Fast"),
+                chosen = status.quality.ordinal,
+            ) { vm.setQuality(PictureQuality.entries[it]) }
+            Text(
+                when (status.quality) {
+                    PictureQuality.SHARP -> "Clearest text. Needs a fast connection."
+                    PictureQuality.BALANCED -> "Good for most connections."
+                    PictureQuality.FAST -> "Less detail, but quicker and uses less data."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+
+            if (status.displays.size > 1) {
+                Heading("Screen")
+                Choices(
+                    status.displays.indices.map { "${it + 1}" },
+                    chosen = status.currentDisplay,
+                ) { vm.showDisplay(it); onClose() }
+            }
+
+            Heading("PC")
+            val control = status.controlAllowed
+            Action(Icons.Filled.Speed, "Task Manager", enabled = control) { vm.taskManager(); onClose() }
+            Action(
+                Icons.Filled.Keyboard, "Ctrl + Alt + Del",
+                note = if (status.signInScreenReachable) null else "Only works when RustDesk is installed on the PC",
+                enabled = control && status.signInScreenReachable,
+            ) { vm.ctrlAltDel(); onClose() }
+            Action(Icons.Filled.Lock, "Lock the PC", enabled = control) { confirm = Confirm.LOCK }
+            Action(
+                Icons.Filled.RestartAlt, "Restart the PC",
+                note = if (status.restartAllowed) null else "Switched off in RustDesk on the PC",
+                enabled = control && status.restartAllowed,
+                color = MaterialTheme.colorScheme.error,
+            ) { confirm = Confirm.RESTART }
+        }
+    }
+
+    confirm?.let { what ->
+        val shutOut = if (status.signInScreenReachable) "" else
+            " You won't be able to get back in from this phone until someone signs in at the PC, because RustDesk isn't installed there."
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(if (what == Confirm.LOCK) "Lock the PC?" else "Restart the PC?") },
+            text = {
+                Text((if (what == Confirm.LOCK) "Windows will ask for its password or PIN." else "It restarts right away, and unsaved work is lost.") + shutOut)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (what == Confirm.LOCK) vm.lockPc() else vm.restartPc()
+                    onClose()
+                }) { Text(if (what == Confirm.LOCK) "Lock" else "Restart", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun Heading(text: String) = Text(
+    text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Choices(labels: List<String>, chosen: Int, onChoose: (Int) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        labels.forEachIndexed { i, label ->
+            SegmentedButton(
+                selected = i == chosen,
+                onClick = { if (i != chosen) onChoose(i) },
+                shape = SegmentedButtonDefaults.itemShape(i, labels.size),
+            ) { Text(label) }
+        }
+    }
+}
+
+@Composable
+private fun Action(
+    icon: ImageVector,
+    label: String,
+    note: String? = null,
+    enabled: Boolean = true,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 52.dp).padding(vertical = 6.dp).alpha(if (enabled) 1f else 0.5f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = color)
+        Column(Modifier.padding(start = 16.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge, color = color)
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}

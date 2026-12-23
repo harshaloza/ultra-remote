@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import net.ultraremote.app.domain.model.Credentials
+import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
@@ -94,6 +95,29 @@ class RustDeskProtocolEngine(
 
     override fun setVideoSurface(surface: Surface?) = video.setSurface(surface)
 
+    private fun showing(ev: RustDeskSession.Event.DisplayShown) {
+        val old = _status.value
+        _status.update {
+            // No size yet for a screen just plugged in: keep the old one until its first frame.
+            if (ev.width <= 0 || ev.height <= 0) it.copy(currentDisplay = ev.index)
+            else it.copy(currentDisplay = ev.index, remoteWidth = ev.width, remoteHeight = ev.height)
+        }
+        if (old.currentDisplay != ev.index) video.restart()
+    }
+
+    override fun showDisplay(index: Int) {
+        io.launch { session?.showDisplay(index) }
+    }
+
+    override fun setQuality(quality: PictureQuality) {
+        _status.update { it.copy(quality = quality) }
+        io.launch { session?.setQuality(_status.value.quality) }
+    }
+
+    override fun restartPc() {
+        io.launch { session?.restartPc() }
+    }
+
     @Volatile private var away = false
 
     override fun setAway(value: Boolean) {
@@ -125,11 +149,11 @@ class RustDeskProtocolEngine(
 
     private fun connectTo(credentials: Credentials) {
         if (credentials.partnerId.isBlank()) {
-            _status.value = SessionStatus(SessionState.FAILED, message = "Enter a Partner ID")
+            _status.value = SessionStatus(SessionState.FAILED, message = "Enter the PC's ID")
             return
         }
 
-        _status.value = SessionStatus(SessionState.RESOLVING, message = "Contacting rendezvous server…")
+        _status.value = SessionStatus(SessionState.RESOLVING, message = "Finding the PC…")
         val rendezvous = RendezvousClient(rendezvousHost, licenceKey = key)
         val punch = try {
             rendezvous.open()
@@ -166,7 +190,7 @@ class RustDeskProtocolEngine(
     }
 
     private fun runRelay(peerSignPk: ByteArray, relayServer: String, uuid: String?, credentials: Credentials) {
-        _status.value = SessionStatus(SessionState.RELAY_FALLBACK, TransportKind.RELAY, "Connecting via relay…")
+        _status.value = SessionStatus(SessionState.RELAY_FALLBACK, TransportKind.RELAY, "Connecting through the server…")
         val t = try {
             RelayConnector.connect(
                 rendezvousHost = rendezvousHost,
@@ -176,7 +200,7 @@ class RustDeskProtocolEngine(
                 preCoordinatedUuid = uuid,
             )
         } catch (e: Exception) {
-            _status.value = SessionStatus(SessionState.FAILED, message = "Relay connect failed: ${e.message}")
+            _status.value = SessionStatus(SessionState.FAILED, message = "Couldn't connect through the server: ${e.message}")
             return
         }
         if (!adopt(t)) return
@@ -205,7 +229,7 @@ class RustDeskProtocolEngine(
     }
 
     private fun runSession(t: Transport, peerSignPk: ByteArray, credentials: Credentials, kind: TransportKind) {
-        _status.value = SessionStatus(SessionState.AUTHENTICATING, kind, "Securing + logging in…")
+        _status.value = SessionStatus(SessionState.AUTHENTICATING, kind, "Signing in…")
         val slow = onMeteredNetwork()
         android.util.Log.i("UltraRemoteSession", "metered network: $slow")
         val s = RustDeskSession(
@@ -230,6 +254,8 @@ class RustDeskProtocolEngine(
                     _status.value = SessionStatus(
                         SessionState.CONNECTED, kind,
                         message = ev.host, remoteWidth = ev.width, remoteHeight = ev.height,
+                        hostName = ev.host, signInScreenReachable = ev.signInScreenReachable,
+                        quality = if (slow) PictureQuality.FAST else PictureQuality.BALANCED,
                     )
                 is RustDeskSession.Event.VideoFrame ->
                     if (ev.codec == RustDeskSession.Codec.VP9) {
@@ -240,13 +266,17 @@ class RustDeskProtocolEngine(
                 is RustDeskSession.Event.Pointer -> pointerListener(ev.x - origin.x, ev.y - origin.y)
                 is RustDeskSession.Event.ControlAllowed ->
                     _status.update { it.copy(controlAllowed = ev.allowed) }
+                is RustDeskSession.Event.Displays -> _status.update { it.copy(displays = ev.all) }
+                is RustDeskSession.Event.DisplayShown -> showing(ev)
+                is RustDeskSession.Event.RestartAllowed ->
+                    _status.update { it.copy(restartAllowed = ev.allowed) }
                 is RustDeskSession.Event.SoundAllowed ->
                     _status.update { it.copy(soundAllowed = ev.allowed) }
                 is RustDeskSession.Event.SoundFormat -> player.setFormat(ev.sampleRate, ev.channels)
                 is RustDeskSession.Event.Sound -> if (options.sound) player.submit(ev.packet)
                 is RustDeskSession.Event.Copied -> copied.trySend(ev.text)
                 is RustDeskSession.Event.Rejected ->
-                    _status.value = SessionStatus(SessionState.FAILED, message = "Login rejected: ${ev.reason}")
+                    _status.value = SessionStatus(SessionState.FAILED, message = "The PC refused the connection: ${ev.reason}")
                 is RustDeskSession.Event.Error ->
                     _status.value = SessionStatus(SessionState.FAILED, message = ev.reason)
             }

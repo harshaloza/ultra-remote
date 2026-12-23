@@ -69,6 +69,15 @@ class VideoRenderer(
         }
     }
 
+    /** The host is about to send a different picture: start over from its first keyframe. */
+    fun restart() {
+        synchronized(lock) {
+            if (released || codec == null) return
+            stopCodec()
+            askForKeyFrame()
+        }
+    }
+
     fun release() {
         synchronized(lock) {
             if (released) return
