@@ -1,8 +1,11 @@
 package net.ultraremote.app.protocol.rustdesk
 
+import android.graphics.Bitmap
+import android.os.SystemClock
 import android.view.Surface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,9 +22,12 @@ import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
 import net.ultraremote.app.files.RemoteFiles
+import net.ultraremote.app.files.SaveTarget
 import net.ultraremote.app.input.InputEvent
 import net.ultraremote.app.proto.IdPk
 import net.ultraremote.app.protocol.ProtocolEngine
+import net.ultraremote.app.record.RecordingEnd
+import net.ultraremote.app.record.ScreenRecorder
 import net.ultraremote.app.screen.VideoRenderer
 import net.ultraremote.app.sound.SoundPlayer
 import net.ultraremote.app.transport.Transport
@@ -122,8 +128,39 @@ class RustDeskProtocolEngine(
 
     override fun setAway(value: Boolean) {
         away = value
-        io.launch { session?.setAway(away) }
+        updateAway()
     }
+
+    /** A recording needs the whole picture, also while nobody is looking at it. */
+    private fun updateAway() {
+        io.launch { session?.setAway(away && !recorder.active) }
+    }
+
+    override fun screenshot(onDone: (Bitmap?) -> Unit) = video.screenshot(onDone)
+
+    private val recorder = ScreenRecorder(SystemClock::elapsedRealtime)
+    override val recording = recorder.state
+    @Volatile private var soundChannels = 2
+
+    override fun startRecording(newFile: () -> SaveTarget?, onEnd: (RecordingEnd) -> Unit) {
+        val now = _status.value
+        if (now.state != SessionState.CONNECTED || !now.recordingAllowed || recorder.active) return
+        recorder.start(if (now.soundAllowed) soundChannels else 0, newFile) { end ->
+            // It may have stopped by itself. A session that is over has nobody left to tell.
+            io.launch { session?.setRecording(recorder.active) }
+            updateAway()
+            onEnd(end)
+        }
+        updateAway()
+        io.launch {
+            session?.setRecording(true)
+            delay(WHOLE_PICTURE_MS)
+            // A PC that didn't start the video again by itself.
+            if (recorder.waiting) session?.refreshVideo()
+        }
+    }
+
+    override fun stopRecording() = recorder.stop()
 
     private val copied = Channel<String>(Channel.CONFLATED)
     override val copiedOnPc = copied.receiveAsFlow()
@@ -203,6 +240,7 @@ class RustDeskProtocolEngine(
                     )
                 is RustDeskSession.Event.VideoFrame ->
                     if (ev.codec == RustDeskSession.Codec.VP9) {
+                        recorder.picture(ev.data, ev.key)
                         val st = _status.value
                         video.submit(ev.data, ev.key, st.remoteWidth, st.remoteHeight)
                     }
@@ -220,10 +258,20 @@ class RustDeskProtocolEngine(
                     _status.update { it.copy(filesAllowed = ev.allowed) }
                 is RustDeskSession.Event.RestartAllowed ->
                     _status.update { it.copy(restartAllowed = ev.allowed) }
+                is RustDeskSession.Event.RecordingAllowed -> {
+                    _status.update { it.copy(recordingAllowed = ev.allowed) }
+                    if (!ev.allowed) recorder.stop("the PC doesn't allow recording")
+                }
                 is RustDeskSession.Event.SoundAllowed ->
                     _status.update { it.copy(soundAllowed = ev.allowed) }
-                is RustDeskSession.Event.SoundFormat -> player.setFormat(ev.sampleRate, ev.channels)
-                is RustDeskSession.Event.Sound -> if (options.sound) player.submit(ev.packet)
+                is RustDeskSession.Event.SoundFormat -> {
+                    if (ev.channels in 1..2) soundChannels = ev.channels
+                    player.setFormat(ev.sampleRate, ev.channels)
+                }
+                is RustDeskSession.Event.Sound -> if (options.sound) {
+                    recorder.sound(ev.packet)
+                    player.submit(ev.packet)
+                }
                 is RustDeskSession.Event.Copied -> copied.trySend(ev.text)
                 is RustDeskSession.Event.Rejected ->
                     _status.value = SessionStatus(SessionState.FAILED, message = "The PC refused the connection: ${ev.reason}")
@@ -232,6 +280,7 @@ class RustDeskProtocolEngine(
             }
         }
         player.release()
+        recorder.stop()
         files.close()
         login = null
     }
@@ -259,6 +308,7 @@ class RustDeskProtocolEngine(
 
     override suspend fun disconnect() {
         closed = true
+        recorder.stop()
         files.close()
         login = null
         io.cancel()
@@ -273,6 +323,7 @@ class RustDeskProtocolEngine(
     companion object {
         /** Interrupted copies by PC, kept while the app runs. */
         private val shelves = ConcurrentHashMap<String, RustDeskFiles.Shelf>()
+        private const val WHOLE_PICTURE_MS = 2_000L
         private const val MY_ID = "ultra-remote-android"
         const val DEFAULT_RENDEZVOUS = "rs-ny.rustdesk.com"
 

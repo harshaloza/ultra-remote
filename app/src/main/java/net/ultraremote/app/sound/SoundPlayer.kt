@@ -7,8 +7,8 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Build
 import android.util.Log
+import net.ultraremote.app.record.Opus
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.concurrent.thread
 
 /**
@@ -91,7 +91,7 @@ class SoundPlayer(
 
     private fun open(f: Format): MediaCodec {
         val media = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, f.sampleRate, f.channels)
-        media.setByteBuffer("csd-0", ByteBuffer.wrap(opusHead(f.sampleRate, f.channels)))
+        media.setByteBuffer("csd-0", ByteBuffer.wrap(Opus.head(f.sampleRate, f.channels)))
         // Start delay and seek delay: a live stream has neither.
         for (key in listOf("csd-1", "csd-2")) media.setByteBuffer(key, ByteBuffer.wrap(ByteArray(8)))
         val c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_AUDIO_OPUS)
@@ -175,17 +175,5 @@ class SoundPlayer(
     companion object {
         private const val TAG = "UltraRemoteSound"
         private const val MAX_FAILURES = 3
-
-        /** The Opus identification header Android's decoder wants first (RFC 7845, section 5.1). */
-        fun opusHead(sampleRate: Int, channels: Int): ByteArray =
-            ByteBuffer.allocate(19).order(ByteOrder.LITTLE_ENDIAN)
-                .put("OpusHead".toByteArray(Charsets.US_ASCII))
-                .put(1) // version
-                .put(channels.toByte())
-                .putShort(0) // samples to skip at the start
-                .putInt(sampleRate)
-                .putShort(0) // gain
-                .put(0) // plain mono or stereo
-                .array()
     }
 }

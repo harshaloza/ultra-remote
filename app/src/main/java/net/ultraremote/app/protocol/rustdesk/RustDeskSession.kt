@@ -58,6 +58,7 @@ class RustDeskSession(
         data class AdminQuestionOpen(val open: Boolean) : Event
         data class FilesAllowed(val allowed: Boolean) : Event
         data class RestartAllowed(val allowed: Boolean) : Event
+        data class RecordingAllowed(val allowed: Boolean) : Event
         /** Where the shown display sits on the host's whole desktop. */
         data class DisplayOrigin(val x: Int, val y: Int) : Event
         /** Pointer place on the host's whole desktop. */
@@ -127,6 +128,7 @@ class RustDeskSession(
                                 PermissionInfo.Permission.Audio -> onEvent(Event.SoundAllowed(p.enabled))
                                 PermissionInfo.Permission.File -> onEvent(Event.FilesAllowed(p.enabled))
                                 PermissionInfo.Permission.Restart -> onEvent(Event.RestartAllowed(p.enabled))
+                                PermissionInfo.Permission.Recording -> onEvent(Event.RecordingAllowed(p.enabled))
                                 PermissionInfo.Permission.Clipboard -> clipboardAllowed = p.enabled
                                 else -> {}
                             }
@@ -205,6 +207,14 @@ class RustDeskSession(
     /** Ask the host for a full keyframe. Does nothing before login, when a keyframe comes anyway. */
     fun refreshVideo() {
         if (loggedIn) runCatching { send(misc { setRefreshVideo(true) }) }
+    }
+
+    /**
+     * Tells the PC a recording is running. It then starts the video again from a whole picture, and
+     * sends another every few seconds, without which one couldn't jump to a place in the recording.
+     */
+    fun setRecording(on: Boolean) {
+        if (loggedIn) runCatching { send(misc { setClientRecordStatus(on) }) }
     }
 
     /** Send mouse or keyboard input. A dead connection is reported by the read loop, not here. */

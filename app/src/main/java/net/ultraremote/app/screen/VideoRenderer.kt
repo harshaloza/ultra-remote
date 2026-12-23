@@ -1,5 +1,6 @@
 package net.ultraremote.app.screen
 
+import android.graphics.Bitmap
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.os.Build
@@ -7,6 +8,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
+import android.view.PixelCopy
 import android.view.Surface
 
 /**
@@ -75,6 +77,21 @@ class VideoRenderer(
             if (released || codec == null) return
             stopCodec()
             askForKeyFrame()
+        }
+    }
+
+    /** Copies the picture on screen in its own size, however it is zoomed. Gives null when there is none. */
+    fun screenshot(onDone: (Bitmap?) -> Unit) {
+        synchronized(lock) {
+            val from = surface
+            if (from == null || shown == 0 || width == 0) return onDone(null)
+            val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                PixelCopy.request(from, picture, { onDone(if (it == PixelCopy.SUCCESS) picture else null) }, handler)
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "no picture to copy", e)
+                onDone(null)
+            }
         }
     }
 

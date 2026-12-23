@@ -5,11 +5,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +29,15 @@ private enum class Confirm { LOCK, RESTART }
 /** Everything for a running session that doesn't need a button of its own on screen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SessionMenu(status: SessionStatus, vm: RemoteViewModel, onFiles: () -> Unit, onClose: () -> Unit) {
+fun SessionMenu(
+    status: SessionStatus,
+    vm: RemoteViewModel,
+    recording: Boolean,
+    onScreenshot: () -> Unit,
+    onRecord: () -> Unit,
+    onFiles: () -> Unit,
+    onClose: () -> Unit,
+) {
     var confirm by remember { mutableStateOf<Confirm?>(null) }
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -59,6 +70,18 @@ fun SessionMenu(status: SessionStatus, vm: RemoteViewModel, onFiles: () -> Unit,
                     status.displays.indices.map { "${it + 1}" },
                     chosen = status.currentDisplay,
                 ) { vm.showDisplay(it); onClose() }
+            }
+
+            Heading("Save to this phone")
+            Action(Icons.Filled.PhotoCamera, "Take a screenshot", enabled = status.videoShown) { onScreenshot(); onClose() }
+            if (recording) {
+                Action(Icons.Filled.Stop, "Stop recording") { vm.stopRecording(); onClose() }
+            } else {
+                Action(
+                    Icons.Filled.FiberManualRecord, "Record the screen",
+                    note = if (status.recordingAllowed) "A video with sound, unless the sound is off" else "Switched off in RustDesk on the PC",
+                    enabled = status.videoShown && status.recordingAllowed,
+                ) { onRecord(); onClose() }
             }
 
             Heading("PC")

@@ -1,16 +1,19 @@
 package net.ultraremote.app.session
 
+import android.graphics.Bitmap
 import android.view.Surface
 import kotlinx.coroutines.flow.StateFlow
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionStatus
+import net.ultraremote.app.files.SaveTarget
 import net.ultraremote.app.input.InputEvent
 import net.ultraremote.app.input.KeyboardController
 import net.ultraremote.app.input.MouseController
 import net.ultraremote.app.input.RemoteKey
 import net.ultraremote.app.protocol.ProtocolEngine
+import net.ultraremote.app.record.RecordingEnd
 
 /**
  * Owns the lifetime of one remote session and exposes input controllers to the UI.
@@ -34,6 +37,10 @@ class SessionManager(private val engine: ProtocolEngine) {
     fun taskManager() = engine.sendInput(
         InputEvent.Key(RemoteKey.ESCAPE, setOf(InputEvent.Modifier.CTRL, InputEvent.Modifier.SHIFT))
     )
+    fun screenshot(onDone: (Bitmap?) -> Unit) = engine.screenshot(onDone)
+    val recording get() = engine.recording
+    fun startRecording(newFile: () -> SaveTarget?, onEnd: (RecordingEnd) -> Unit) = engine.startRecording(newFile, onEnd)
+    fun stopRecording() = engine.stopRecording()
     fun setAway(value: Boolean) = engine.setAway(value)
     fun setSound(on: Boolean) = engine.setSound(on)
 

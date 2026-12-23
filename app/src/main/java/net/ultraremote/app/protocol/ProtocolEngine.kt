@@ -1,5 +1,6 @@
 package net.ultraremote.app.protocol
 
+import android.graphics.Bitmap
 import android.view.Surface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -8,7 +9,10 @@ import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionStatus
 import net.ultraremote.app.files.RemoteFiles
+import net.ultraremote.app.files.SaveTarget
 import net.ultraremote.app.input.InputEvent
+import net.ultraremote.app.record.RecordingEnd
+import net.ultraremote.app.record.RecordingState
 
 /**
  * Abstraction over a remote-desktop protocol implementation. The UI, SessionManager and
@@ -50,6 +54,22 @@ interface ProtocolEngine {
 
     /** Restart the PC at once; unsaved work there is lost. */
     fun restartPc()
+
+    /** The picture on screen in its own size, or null when there is none. Called on any thread. */
+    fun screenshot(onDone: (Bitmap?) -> Unit)
+
+    val recording: StateFlow<RecordingState>
+
+    /**
+     * Records until [stopRecording], the end of the session, or a problem.
+     *
+     * @param newFile gives the next file, or null when there can't be another one. A new one is needed
+     *   when the PC's screen changes size.
+     * @param onEnd called on any thread once everything is saved.
+     */
+    fun startRecording(newFile: () -> SaveTarget?, onEnd: (RecordingEnd) -> Unit)
+
+    fun stopRecording()
 
     /** Tell the engine the user switched to another app, or came back. */
     fun setAway(value: Boolean)

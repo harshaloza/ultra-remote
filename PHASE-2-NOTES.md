@@ -278,3 +278,23 @@ Checked live the same evening with our own Windows program (1.5.5) as the host, 
 19 photos (27 MB) saved on the phone and a folder of 7 PDFs (6 MB) sent, all identical by SHA-256.
 Not checked live: going on after an interruption, folders inside folders, large files, replacing, cancelling, and
 Android 9 or older.
+
+## 2j. Screenshots and recording
+
+- Screenshot: `PixelCopy` from the video surface into a PNG in the PC's own resolution, in Pictures/Ultra Remote.
+- Recording: the VP9 pictures and Opus sound go into a WebM file as they arrive (`record/`), in Movies/Ultra Remote.
+  Nothing is encoded again, so it costs no quality and next to no battery. Some apps want MP4 instead.
+- `client_record_status` makes the host restart its encoder with a keyframe and send another at least every 240
+  frames. If none comes within 2 s we ask for a refresh. The host's "recording" permission is respected.
+- Neither stream has a usable common clock, so both get their arrival time. Holes in the sound are filled with
+  silence, because some players skip ahead over them.
+- A new screen size starts a new file. Android 9 and older ask for a place, so there it ends the recording.
+- While recording, the frame rate isn't lowered when the user switches to another app. The 10-minute limit stays.
+- The pointer isn't part of the PC's picture, so neither a screenshot nor a recording shows it.
+
+Checked: tests with the header, order, silence, bursts, size changes and a full phone; and a file made from real
+VP9 and Opus, decoded with ffmpeg's libraries (every picture, no holes in the sound, jumping).
+Live on the Galaxy A55 over Wi-Fi with our own Windows program: a 1920 x 1080 screenshot, and an 8-second recording
+with all its pictures (about 9 a second on a still screen) and no holes. The PC was silent, so its sound is only filler.
+Not checked live: recorded sound, long recordings, a size change, the "Open" button, switching apps while recording,
+Android 9 and older.

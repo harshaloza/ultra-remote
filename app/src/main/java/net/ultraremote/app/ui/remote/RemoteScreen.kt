@@ -2,15 +2,23 @@ package net.ultraremote.app.ui.remote
 
 import android.app.Activity
 import android.Manifest
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
+import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.core.view.WindowCompat
 import net.ultraremote.app.data.RecentConnectionsStore
 import net.ultraremote.app.ui.connect.groupedId
@@ -57,6 +65,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -64,6 +74,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import net.ultraremote.app.connection.ConnectionManager
@@ -72,6 +84,7 @@ import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
 import net.ultraremote.app.files.TransferState
+import net.ultraremote.app.record.RecordingState
 import net.ultraremote.app.service.SessionService
 import kotlin.math.roundToInt
 
@@ -127,7 +140,28 @@ fun RemoteScreen(
     }
     var filesOpen by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
-    if (menuOpen && connected) SessionMenu(status, vm, onFiles = { keyboardOpen = false; filesOpen = true }, onClose = { menuOpen = false })
+    val recording by vm.recording.collectAsStateWithLifecycle()
+    // Android 9 and older ask where to save, because an app may not choose for itself there.
+    val placeForScreenshot = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { vm.saveScreenshot(it) }
+    val placeForRecording = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/webm")) {
+        if (it != null) vm.startRecording(it)
+    }
+    if (menuOpen && connected) SessionMenu(
+        status, vm, recording.active,
+        onScreenshot = { vm.screenshot(placeForScreenshot::launch) },
+        onRecord = { if (Build.VERSION.SDK_INT >= 29) vm.startRecording() else placeForRecording.launch(vm.recordingName()) },
+        onFiles = { keyboardOpen = false; filesOpen = true },
+        onClose = { menuOpen = false },
+    )
+    val messages = remember { SnackbarHostState() }
+    LaunchedEffect(vm) {
+        vm.notices.collectLatest { notice ->
+            val answer = messages.showSnackbar(notice.text, notice.saved?.let { "Open" }, duration = SnackbarDuration.Long)
+            if (answer == SnackbarResult.ActionPerformed) runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, notice.saved).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            }.onFailure { messages.showSnackbar("No app on this phone can open it") }
+        }
+    }
     val files by vm.files.state.collectAsStateWithLifecycle()
     var askToEnd by remember { mutableStateOf(false) }
     val end = {
@@ -170,7 +204,8 @@ fun RemoteScreen(
         }
         // One Box for the picture in both orientations, so rotating doesn't recreate the video surface.
         Box(Modifier.fillMaxSize().then(room), contentAlignment = Alignment.Center) {
-            RemotePicture(status, partnerId, vm, trackpad, covered, end)
+            RemotePicture(status, recording, partnerId, vm, trackpad, covered, end)
+            SnackbarHost(messages, Modifier.align(Alignment.BottomCenter))
         }
         if (connected) KeyboardCapture(keyboardOpen, vm.keyboard)
 
@@ -222,6 +257,7 @@ fun RemoteScreen(
 @Composable
 private fun RemotePicture(
     status: SessionStatus,
+    recording: RecordingState,
     partnerId: String,
     vm: RemoteViewModel,
     trackpad: Boolean,
@@ -289,15 +325,19 @@ private fun RemotePicture(
                     "The PC already has files you are sending. Open More, then Files, to choose."
                 else -> null
             }
-            if (notice != null) {
-                Text(
+            Column(
+                Modifier.align(Alignment.TopCenter).padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (notice != null) Text(
                     notice,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(8.dp).widthIn(max = 480.dp)
+                    modifier = Modifier.widthIn(max = 480.dp)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
+                if (recording.active) RecordingTimer(recording.since, onStop = vm::stopRecording)
             }
         }
         if (status.videoShown) return
@@ -347,6 +387,33 @@ private fun ToolbarButton(icon: ImageVector, label: String, enabled: Boolean = t
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = label)
             Text(label, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+/** Shows that a recording runs, and stops it. */
+@Composable
+fun RecordingTimer(since: Long?, onStop: () -> Unit) {
+    var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(since) {
+        while (since != null) {
+            now = SystemClock.elapsedRealtime()
+            delay(1_000 - (now - since).mod(1_000L))
+        }
+    }
+    val seconds = if (since == null) 0 else ((now - since) / 1000).coerceAtLeast(0)
+    Surface(
+        onClick = onStop,
+        shape = MaterialTheme.shapes.small,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.semantics { contentDescription = "Stop recording" },
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.FiberManualRecord, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
+            Text(
+                (if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60) else "%d:%02d".format(seconds / 60, seconds % 60)) + "  Stop",
+                style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp),
+            )
         }
     }
 }

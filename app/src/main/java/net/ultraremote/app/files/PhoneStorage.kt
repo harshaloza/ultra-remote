@@ -105,8 +105,19 @@ class PhoneStorage(private val resolver: ContentResolver) {
 
     /** A new file in Downloads. Android adds a number when the name is taken. */
     @RequiresApi(Build.VERSION_CODES.Q)
-    fun inDownloads(name: String, folder: String = ""): SaveTarget = object : SaveTarget {
-        private var uri: Uri? = null
+    fun inDownloads(name: String, folder: String = ""): SaveTarget =
+        newFile(MediaStore.Downloads.EXTERNAL_CONTENT_URI, name, "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER/$folder".trimEnd('/'))
+
+    /** A new picture or video, where the phone's gallery shows it. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    fun inGallery(name: String): SaveTarget =
+        if (mimeOf(name).startsWith("video/")) newFile(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, name, "${Environment.DIRECTORY_MOVIES}/$FOLDER")
+        else newFile(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, name, "${Environment.DIRECTORY_PICTURES}/$FOLDER")
+
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private fun newFile(collection: Uri, name: String, place: String): SaveTarget = object : SaveTarget {
+        override var uri: Uri? = null
+            private set
 
         override fun open(from: Long): OutputStream {
             uri?.let { return write(it, from) }
@@ -114,10 +125,10 @@ class PhoneStorage(private val resolver: ContentResolver) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, safe)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeOf(safe))
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$FOLDER/$folder".trimEnd('/'))
+                put(MediaStore.MediaColumns.RELATIVE_PATH, place)
                 put(MediaStore.MediaColumns.IS_PENDING, 1) // hidden from other apps until it is complete
             }
-            val new = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)) { "can't save on this phone" }
+            val new = checkNotNull(resolver.insert(collection, values)) { "can't save on this phone" }
             uri = new
             return try {
                 write(new, 0)
@@ -137,6 +148,7 @@ class PhoneStorage(private val resolver: ContentResolver) {
 
     /** Android 9 and older: the user chose the place, so no permission is needed. */
     fun at(uri: Uri): SaveTarget = object : SaveTarget {
+        override val uri = uri
         override fun open(from: Long) = write(uri, from)
         override fun keep() = Unit
         override fun discard() { DocumentsContract.deleteDocument(resolver, uri) }

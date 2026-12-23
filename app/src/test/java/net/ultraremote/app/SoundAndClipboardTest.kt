@@ -76,7 +76,7 @@ class SoundAndClipboardTest {
     }
 
     @Test fun opus_header_has_the_standard_layout() {
-        val h = SoundPlayer.opusHead(48_000, 2)
+        val h = net.ultraremote.app.record.Opus.head(48_000, 2)
         assertEquals(19, h.size)
         assertEquals("OpusHead", String(h, 0, 8))
         assertEquals(listOf(1, 2, 0, 0, 0x80, 0xBB, 0, 0, 0, 0, 0), h.drop(8).map { it.toInt() and 0xFF })

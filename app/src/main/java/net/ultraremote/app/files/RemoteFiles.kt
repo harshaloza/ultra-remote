@@ -1,5 +1,6 @@
 package net.ultraremote.app.files
 
+import android.net.Uri
 import kotlinx.coroutines.flow.StateFlow
 import java.io.InputStream
 import java.io.OutputStream
@@ -128,6 +129,8 @@ interface SaveTarget {
     fun open(from: Long = 0): OutputStream
     fun keep()
     fun discard()
+    /** Where Android can open it, once it has been opened. */
+    val uri: Uri? get() = null
 }
 
 /** The PC's way of writing paths. */
