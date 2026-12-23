@@ -54,7 +54,11 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Sends files the user chose to the PC's folder on screen. */
     fun sendFiles(uris: List<Uri>) {
-        viewModelScope.launch(Dispatchers.IO) { uris.mapNotNull(phoneStorage::chosen).forEach(files::send) }
+        viewModelScope.launch(Dispatchers.IO) { uris.mapNotNull(phoneStorage::chosen).forEach { files.send(it) } }
+    }
+
+    fun sendFolder(tree: Uri) {
+        viewModelScope.launch(Dispatchers.IO) { phoneStorage.chosenFolder(tree)?.let { files.send(it) } }
     }
 
     private var awayTimer: Job? = null

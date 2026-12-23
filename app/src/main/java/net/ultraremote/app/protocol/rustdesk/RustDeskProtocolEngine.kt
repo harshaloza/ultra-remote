@@ -25,6 +25,7 @@ import net.ultraremote.app.protocol.ProtocolEngine
 import net.ultraremote.app.screen.VideoRenderer
 import net.ultraremote.app.sound.SoundPlayer
 import net.ultraremote.app.transport.Transport
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
 /**
@@ -240,7 +241,9 @@ class RustDeskProtocolEngine(
     /** Kept in memory while the session runs, because the connection for files has to log in too. */
     @Volatile private var login: Credentials? = null
 
-    override val files: RemoteFiles = RustDeskFiles(::openFileLink)
+    override val files: RemoteFiles = RustDeskFiles(::openFileLink) {
+        shelves.getOrPut(login?.partnerId.orEmpty()) { RustDeskFiles.Shelf() }
+    }
 
     private fun openFileLink(): FileLink {
         val c = checkNotNull(login) { "the session has ended" }
@@ -268,6 +271,8 @@ class RustDeskProtocolEngine(
     }
 
     companion object {
+        /** Interrupted copies by PC, kept while the app runs. */
+        private val shelves = ConcurrentHashMap<String, RustDeskFiles.Shelf>()
         private const val MY_ID = "ultra-remote-android"
         const val DEFAULT_RENDEZVOUS = "rs-ny.rustdesk.com"
 

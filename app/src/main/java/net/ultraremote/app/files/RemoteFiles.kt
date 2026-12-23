@@ -16,9 +16,14 @@ interface RemoteFiles {
 
     fun list(path: String)
     fun send(file: PhoneFile)
+    fun send(folder: PhoneFolder)
     fun fetch(file: RemoteFile, to: SaveTarget)
+    fun fetch(folder: RemoteFile, to: SaveFolder)
 
-    /** Answers a transfer that is [TransferState.ASKING] whether to replace the PC's file. */
+    /** Goes on with a copy that is [TransferState.STOPPED], from where it was. */
+    fun resume(id: Int)
+
+    /** Answers a transfer that is [TransferState.ASKING] whether to replace the PC's file, or files. */
     fun answer(id: Int, replace: Boolean)
     fun cancel(id: Int)
 
@@ -37,7 +42,12 @@ data class RemoteFile(
     val modified: Long = 0,
 )
 
-enum class TransferState { WAITING, RUNNING, ASKING, DONE, FAILED, CANCELLED }
+enum class TransferState {
+    WAITING, RUNNING, ASKING, DONE, FAILED, CANCELLED,
+
+    /** The connection was lost; the copy can go on later. */
+    STOPPED,
+}
 
 data class Transfer(
     val id: Int,
@@ -47,19 +57,25 @@ data class Transfer(
     val done: Long = 0,
     /** 0 when not known. */
     val total: Long = 0,
+    /** How many files a folder has, or 0 for a single file. */
+    val files: Int = 0,
+    val filesDone: Int = 0,
     val note: String = "",
 ) {
     val active get() = state == TransferState.WAITING || state == TransferState.RUNNING || state == TransferState.ASKING
+    /** Must not leave the list without the user's say. */
+    val unfinished get() = active || state == TransferState.STOPPED
 }
 
 /** What to tell the user about the change from [before] to [after], or null when it isn't worth a message. */
 fun transferNews(before: List<Transfer>, after: List<Transfer>): String? {
     val old = before.associateBy { it.id }
-    val changed = after.firstOrNull { t -> old[t.id]?.let { it.state != t.state } ?: !t.active }
+    val changed = after.firstOrNull { t -> old[t.id]?.let { it.state != t.state } ?: (!t.active && t.state != TransferState.STOPPED) }
     val change = when (changed?.state) {
         TransferState.DONE -> if (changed.toPc) "${changed.name} is on the PC" else "${changed.name} is saved on this phone"
         TransferState.FAILED -> "${changed.name} couldn't be copied"
-        TransferState.ASKING -> "The PC already has ${changed.name}"
+        TransferState.ASKING -> if (changed.files > 0) "Some of ${changed.name} is already on the PC" else "The PC already has ${changed.name}"
+        TransferState.STOPPED -> "${changed.name} was interrupted"
         else -> null
     }
     if (change != null) return change
@@ -88,6 +104,7 @@ data class FilesState(
 
 /** A file on the phone to send. */
 class PhoneFile(
+    /** In a folder, the path from there with / between the parts. */
     val name: String,
     /** 0 when not known. */
     val size: Long,
@@ -96,9 +113,19 @@ class PhoneFile(
     val open: () -> InputStream,
 )
 
-/** Where on the phone to put a fetched file. After [open], exactly one of [keep] and [discard] is called. */
+class PhoneFolder(val name: String, val read: () -> PhoneTree)
+
+class PhoneTree(val files: List<PhoneFile>, val emptyFolders: List<String> = emptyList())
+
+/** Gives the place for each file of a folder, by its path from there with / between the parts. */
+fun interface SaveFolder {
+    fun file(path: String): SaveTarget
+}
+
+/** Where on the phone to put a fetched file. In the end, exactly one of [keep] and [discard] is called. */
 interface SaveTarget {
-    fun open(): OutputStream
+    /** Writes after the first [from] bytes. More than 0 only when an earlier try wrote those. */
+    fun open(from: Long = 0): OutputStream
     fun keep()
     fun discard()
 }

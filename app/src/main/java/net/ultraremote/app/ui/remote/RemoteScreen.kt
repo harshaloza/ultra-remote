@@ -138,7 +138,7 @@ fun RemoteScreen(
     if (askToEnd) AlertDialog(
         onDismissRequest = { askToEnd = false },
         title = { Text("End the session?") },
-        text = { Text("Files are still being copied. Unfinished ones are lost.") },
+        text = { Text("Files are still being copied. If you keep this app open, you can continue them the next time you connect.") },
         confirmButton = { TextButton(onClick = end) { Text("End", color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton(onClick = { askToEnd = false }) { Text("Cancel") } },
     )
@@ -286,7 +286,7 @@ private fun RemotePicture(
                     "Windows is blocking your clicks, because a program with administrator rights is in front. " +
                         "Someone at the PC has to close it or switch to another window."
                 files.transfers.any { it.state == TransferState.ASKING } ->
-                    "The PC already has a file you are sending. Open More, then Files, to choose."
+                    "The PC already has files you are sending. Open More, then Files, to choose."
                 else -> null
             }
             if (notice != null) {

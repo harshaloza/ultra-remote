@@ -253,10 +253,28 @@ More → Files shows the PC's folders and drives. Files go both ways, one at a t
 - File names from the PC or phone are cleaned before use, so none can point to another folder.
 - When the PC already has the file, the app asks before replacing it. An identical one is not sent again.
 - The 10-minute limit for a session left in the background waits for running transfers.
-- Not included: whole folders, continuing an interrupted transfer, and deleting or renaming files on the PC.
+- Not included: deleting or renaming files on the PC.
 
-Checked: 19 tests against a stand-in PC that follows the host's rules, and previews of the screens.
+### Whole folders and interrupted copies
+
+- A folder is one RustDesk job with a list of files. Empty folders are created on the PC separately; on the
+  phone they are left out, because MediaStore has no empty folders. Hidden files on the PC are left out.
+- Saving a folder on the phone needs Android 10 or newer. A second copy goes into "Name (2)".
+- One answer about replacing goes for the whole folder.
+- An interrupted copy can go on in the same session or the next one with that PC, while the app keeps running.
+  It isn't written to disk, so closing the app loses it (Android removes the hidden part after some days).
+- Phone to PC: the host only finishes a file (`.download` to its real name) when the next one starts, and only
+  goes on with a part when its own file number matches. So we start again from the last file it may not have
+  finished, tell it to skip the ones it has, and ask for a part only until the first file is written.
+  Giving up an interrupted copy leaves the `.download` and `.digest` files on the PC.
+- PC to phone: always from the first file, skipping those saved with the same name, size and date.
+- `offset_blk` is in bytes, not blocks, and has 32 bits; a part over 4 GB starts again.
+
+Checked: 29 tests against a stand-in PC that follows the host's rules, and previews of the screens.
 Checked live on the Galaxy A55 over Tailscale and the relay (2026-12-23): a 1.8 MB video fetched three times
 and a 330 KB photo sent, all identical to the originals by SHA-256. The second connection was accepted while
 the main session ran.
-Not checked live: large files, replacing a file, cancelling, a lost connection, and Android 9 or older.
+Checked live the same evening with our own Windows program (1.5.5) as the host, directly over Wi-Fi: a folder of
+19 photos (27 MB) saved on the phone and a folder of 7 PDFs (6 MB) sent, all identical by SHA-256.
+Not checked live: going on after an interruption, folders inside folders, large files, replacing, cancelling, and
+Android 9 or older.
