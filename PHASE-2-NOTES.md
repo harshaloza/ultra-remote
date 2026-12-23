@@ -309,4 +309,6 @@ Android 9 and older.
   are counted on "More".
 - Kept in memory for the session only, never logged. At most 4,000 characters a message and 500 messages.
 
-Checked: tests of order, unread counting and notifications; previews of the screens. Not checked live yet.
+Checked: tests of order, unread counting and notifications; previews of the screens. Live on the Galaxy A55 over Wi-Fi:
+a message each way (the phone's log shows the one from the PC; the other is the user's word).
+Not checked live: the notification in another app, a dropped connection.
