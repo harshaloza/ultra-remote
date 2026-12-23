@@ -1,0 +1,235 @@
+package net.ultraremote.app.ui.remote
+
+import android.content.res.Configuration
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import net.ultraremote.app.domain.model.SessionState
+import net.ultraremote.app.domain.model.SessionStatus
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RemoteScreen(
+    partnerId: String,
+    onDisconnect: () -> Unit,
+    vm: RemoteViewModel = viewModel(),
+) {
+    val status by vm.status.collectAsStateWithLifecycle()
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val connected = status.state == SessionState.CONNECTED
+    var trackpad by rememberSaveable { mutableStateOf(false) }
+    var keyboardOpen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(partnerId) { vm.connect(partnerId) }
+
+    // Closing the phone keyboard with Back must also switch the Keys button off.
+    val imeVisible = WindowInsets.isImeVisible
+    var imeWasVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(imeVisible) {
+        if (imeWasVisible && !imeVisible) keyboardOpen = false
+        imeWasVisible = imeVisible
+    }
+
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    Box(Modifier.fillMaxSize().background(Color.Black).windowInsetsPadding(bars)) {
+        // Portrait has room to spare, so everything moves above the phone keyboard. In landscape
+        // the keyboard covers half the screen; the picture slides up instead of shrinking.
+        val keyRow = connected && keyboardOpen
+        val covered = if (!landscape || !keyRow) 0 else with(LocalDensity.current) {
+            (WindowInsets.ime.getBottom(this) - bars.getBottom(this)).coerceAtLeast(0) + KEY_ROW_SIZE.roundToPx()
+        }
+        val room = if (landscape) {
+            Modifier.padding(end = TOOLBAR_SIZE)
+        } else {
+            Modifier.imePadding().padding(bottom = TOOLBAR_SIZE + if (keyRow) KEY_ROW_SIZE else 0.dp)
+        }
+        // One Box for the picture in both orientations, so rotating doesn't recreate the video surface.
+        Box(Modifier.fillMaxSize().then(room), contentAlignment = Alignment.Center) {
+            RemotePicture(status, partnerId, vm, trackpad, covered)
+        }
+        if (connected) KeyboardCapture(keyboardOpen, vm.keyboard)
+
+        val buttons: @Composable () -> Unit = {
+            val control = connected && status.controlAllowed
+            ToolbarButton(
+                if (trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp,
+                if (trackpad) "Trackpad" else "Touch",
+                enabled = control,
+            ) { trackpad = !trackpad }
+            ToolbarButton(Icons.Filled.Keyboard, "Keys", enabled = control) { keyboardOpen = !keyboardOpen }
+            ToolbarButton(Icons.Filled.PowerSettingsNew, "End") {
+                vm.disconnect()
+                onDisconnect()
+            }
+        }
+        val bar = Modifier.background(MaterialTheme.colorScheme.surface)
+        if (landscape) {
+            Column(
+                bar.align(Alignment.CenterEnd).fillMaxHeight().width(TOOLBAR_SIZE),
+                verticalArrangement = Arrangement.SpaceEvenly,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) { buttons() }
+            if (keyRow) {
+                SpecialKeys(vm.keyboard, Modifier.align(Alignment.BottomCenter).imePadding().height(KEY_ROW_SIZE))
+            }
+        } else {
+            Column(Modifier.align(Alignment.BottomCenter).imePadding()) {
+                if (keyRow) SpecialKeys(vm.keyboard, Modifier.height(KEY_ROW_SIZE))
+                Row(
+                    bar.fillMaxWidth().height(TOOLBAR_SIZE),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) { buttons() }
+            }
+        }
+    }
+}
+
+/** @param covered pixels at the bottom hidden by the phone keyboard and key row. */
+@Composable
+private fun RemotePicture(
+    status: SessionStatus,
+    partnerId: String,
+    vm: RemoteViewModel,
+    trackpad: Boolean,
+    covered: Int,
+) {
+    val failed = status.state == SessionState.FAILED || status.state == SessionState.DISCONNECTED
+    if (status.state == SessionState.CONNECTED && status.remoteWidth > 0 && status.remoteHeight > 0) {
+        val pointer by vm.mouse.position.collectAsStateWithLifecycle()
+        val haptics = LocalHapticFeedback.current
+        val view = remember { Viewport() }
+        // Clipped, so a zoomed picture doesn't run under the status bar and buttons.
+        BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+            view.resize(
+                Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()),
+                covered.toFloat(), status.remoteWidth, status.remoteHeight,
+            )
+            val pad by rememberUpdatedState(trackpad)
+            // The view follows the pointer on the trackpad, and while the phone keyboard hides part of it.
+            LaunchedEffect(pointer, covered, trackpad) {
+                if (trackpad || covered > 0) pointer?.let { view.reveal(it.x, it.y) }
+            }
+            AndroidView(
+                // Laid out by hand: a zoomed picture is larger than the space it is shown in.
+                modifier = Modifier.layout { measurable, limits ->
+                    val f = view.frame
+                    val picture = measurable.measure(Constraints.fixed(f.width.roundToInt(), f.height.roundToInt()))
+                    layout(limits.maxWidth, limits.maxHeight) { picture.place(f.left.roundToInt(), f.top.roundToInt()) }
+                },
+                factory = { context ->
+                    SurfaceView(context).apply {
+                        keepScreenOn = true
+                        holder.addCallback(object : SurfaceHolder.Callback {
+                            override fun surfaceCreated(h: SurfaceHolder) = vm.setVideoSurface(h.surface)
+                            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, ht: Int) = Unit
+                            override fun surfaceDestroyed(h: SurfaceHolder) = vm.setVideoSurface(null)
+                        })
+                    }
+                },
+            )
+            val touch = if (!status.controlAllowed) Modifier else Modifier.pointerInput(vm) {
+                remoteGestures(vm.mouse, { pad }, view) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            }
+            Canvas(Modifier.fillMaxSize().then(touch)) {
+                val p = pointer ?: return@Canvas
+                if (!status.videoShown) return@Canvas
+                val at = view.frame.toPhone(p.x, p.y)
+                translate(at.x, at.y) {
+                    val arrow = arrowPath(1.dp.toPx())
+                    drawPath(arrow, Color.White)
+                    drawPath(arrow, Color.Black, style = Stroke(1.dp.toPx()))
+                }
+            }
+            if (!status.controlAllowed) {
+                Text(
+                    "View only: the PC doesn't allow control",
+                    color = Color(0xFFE6ECF5),
+                    modifier = Modifier.align(Alignment.TopCenter).background(Color(0xCC16202F)).padding(8.dp),
+                )
+            }
+        }
+        if (status.videoShown) return
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (!failed) {
+            CircularProgressIndicator()
+            Spacer(Modifier.height(16.dp))
+        }
+        Text(
+            when {
+                status.state == SessionState.CONNECTED -> "Connected. Waiting for the picture…"
+                status.message.isNotBlank() -> status.message
+                failed -> "Disconnected"
+                else -> "Connecting to $partnerId…"
+            },
+            color = Color(0xFFE6ECF5),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
+    }
+}
+
+@Composable
+private fun ToolbarButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, contentDescription = label)
+            Text(label, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+/** A mouse arrow with its tip at the origin. */
+private fun arrowPath(unit: Float) = Path().apply {
+    moveTo(0f, 0f)
+    for ((x, y) in listOf(0 to 14, 3 to 11, 5 to 16, 7 to 15, 5 to 10, 10 to 10)) lineTo(x * unit, y * unit)
+    close()
+}
+
+private val TOOLBAR_SIZE = 80.dp
+private val KEY_ROW_SIZE = 48.dp

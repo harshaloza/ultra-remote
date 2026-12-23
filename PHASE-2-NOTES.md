@@ -1,0 +1,205 @@
+# Phase 2 — Live RustDesk session: status & verification notes
+
+**Build:** `app-debug.apk` (18.8 MB), `assembleDebug` green, 4/4 JVM unit tests passing, libsodium + JNA
+native libraries bundled for arm64-v8a, armeabi-v7a, x86_64.
+
+## What landed in Phase 2 (implemented against RustDesk source, not from memory)
+
+| Piece | Status | Source of truth |
+|---|---|---|
+| Wire protocol schema | ✅ generated from real `.proto` | `rustdesk/rustdesk` `libs/base/protos/message.proto` + `rustdesk/hbb_common` `protos/rendezvous.proto` |
+| Rendezvous exchange | ✅ `PunchHoleRequest` → parse `PunchHoleResponse` / `RelayResponse` / `FetchLocalAddr` | generated `RendezvousMessage` |
+| Peer address decode | ✅ `AddrMangle.decode` (v4 + v6), ported line-for-line | `hbb_common/src/lib.rs` |
+| Password hashing | ✅ `SHA256(SHA256(pw‖salt)‖challenge)` | `rustdesk/src/client.rs` |
+| NaCl handshake | ✅ verify `SignedId` → seal secretbox key via `crypto_box` → `PublicKey` | `client.rs` `create_symmetric_key_msg` / `secure_connection` |
+| Per-message crypto | ✅ `crypto_secretbox` seal/open, per-direction nonce counter | `client.rs` `Encrypt` |
+| Login | ✅ builds encrypted `LoginRequest`, parses `LoginResponse{peer_info|error}` | generated `Message` |
+| Direct P2P transport | ✅ hole-punch dial + adopt socket | — |
+| Status reporting | ✅ reaches CONNECTED **only** on a real `peer_info` | — |
+
+JVM unit tests (`app/src/test`): varint framing round-trip, password-hash determinism/salting, AddrMangle IPv6 decode.
+
+## Verified on-device, 2026-12-23 (emulator + public server + a self-hosted hbbs/hbbr with a real online host)
+
+Against `rs-ny.rustdesk.com` and a self-hosted `hbbs`/`hbbr` on the same machine with a live RustDesk
+host (ID 246813579) registered on it, the following are confirmed working end to end:
+
+- App installs, launches, renders Connect/Remote/Settings; libsodium loads (no `UnsatisfiedLink`).
+- **Framing** — RustDesk `BytesCodec` (the original varint was the bug): verified by a real
+  `PunchHoleResponse` from the live server.
+- **Rendezvous** — `PunchHoleRequest` → parsed `PunchHoleResponse`/`RelayResponse`; `ID_NOT_EXIST`,
+  `OFFLINE` and real relay responses all handled.
+- **Key auth** — self-hosted hbbs with a key: `PunchHoleRequest.licence_key` accepted (no more
+  "invalid key").
+- **Relay negotiation** — for the online host, hbbs returns a `RELAY_RESPONSE`; the app decodes the
+  **server-signed peer identity** (`sign(IdPk, server_sk)` → peer sign pk) with the server key.
+- **Relay transport** — `request_relay` to hbbs is **acked**, and `create_relay` connects to `hbbr`
+  (hbbr logs the controller's relay request).
+- Settings now **persist** (SharedPreferences) — a prior bug reset the server to `rs-ny` on every
+  app restart, which masked the above for a while.
+
+### UPDATE — full encrypted session handshake VERIFIED against a real RustDesk host (real phone, self-hosted server)
+
+Driving a real Android phone (Galaxy A55) as controller against the Windows RustDesk host (ID
+246813579) on a self-hosted hbbs/hbbr, the complete connection protocol now works end to end,
+confirmed by the app's own logs AND the host's logs:
+
+- **Relay pairing:** hbbr logs `Relayrequest <uuid> ... got paired` (host ↔ phone). Two fixes made
+  this work: reuse the uuid from the initial `RelayResponse` (not a fresh one) and connect to the
+  relay immediately (the host aborts within ~30ms otherwise — os error 10053); and point the host's
+  relay at the LAN IP, not loopback.
+- **NaCl secure handshake:** app log `Secured(secretbox channel established)`; host log
+  `#NNNN Connection opened`. Required fix: the signed payload is an `IdPk` protobuf — parse `IdPk.pk`
+  for the peer box key (was reading raw bytes → "box decryption failure").
+- **Encrypted messaging:** the app decrypts the host's messages — required matching RustDesk's
+  `tcp.rs` nonce scheme (per-direction u64 seqnum, incremented BEFORE use, little-endian in the first
+  8 of 24 nonce bytes).
+- **Login round-trip:** app sends an encrypted `LoginRequest` and receives + decrypts the host's
+  `LoginResponse`. **Login succeeds** (2026-12-23 19:27, build with the fixes below): app event
+  `LoggedIn(width=1920, height=1080)`; the host started its VP9 encoder for the session, which stayed
+  open about 50 s until End was pressed. Earlier attempts got "Offline" because of app bugs, now fixed:
+  `LoginRequest.username` must be the HOST's ID, and the typed password was never passed on.
+
+So rendezvous + key auth + relay pairing + NaCl box key exchange + secretbox encryption
+and login are demonstrated against a genuine RustDesk host. Remaining: Phase 2b (video decode and
+input). Also: libsodium/JNA are not 16 KB page-aligned; Android warns about it on newer phones.
+
+### Phase 2b: live video VERIFIED (2026-12-23 19:35, Galaxy A55)
+
+`VideoRenderer` decodes VP9 with MediaCodec (`c2.exynos.vp9.decoder`) onto a SurfaceView: 1920x1080,
+first frame ~0.3 s after login, 17-22 fps, over the relay on the same Wi-Fi. The picture survived a
+rotation, and resumed after leaving and reopening the app (new surface -> `refresh_video` keyframe).
+Frames are not acknowledged one by one (that seemed to cap a distant relay below 4 fps; 27 fps direct on the LAN after the change; relay not re-measured); audio is disabled at login. VP9 only.
+Not done: clipboard, audio, switching monitors.
+
+### Phase 2c: control VERIFIED (2026-12-23 19:45, Galaxy A55)
+
+Checked against a window on the PC that logged every event: click, double-click, right-click, drag,
+two-finger scroll, trackpad mode, typing, Backspace, Enter, Esc, Ctrl+A, portrait and landscape.
+Mouse mask = `type | button << 3`; wheel y > 0 scrolls up on a Windows host; text goes as `seq`,
+Enter as a control key, shortcuts as `chr` + modifiers with `press`, all in Legacy keyboard mode.
+Limits: portable RustDesk can't control administrator windows or UAC prompts, and Ctrl+Alt+Del needs
+RustDesk installed. The pointer is always drawn as an arrow. Pinch zooms up to 5x (`Viewport`); the view follows the pointer in trackpad mode.
+
+### (historical) The earlier blocker to a live session
+
+The **host does not join the relay channel**: `hbbr` logs the controller's relay request but never a
+matching one from the host, so the two sides never pair and the secure handshake/login can't run over
+a live link. hbbs acks the controller's `request_relay` but the host isn't dialing the relay. This is
+an **hbbs↔host coordination step inside RustDesk's server**, and in this setup it's aggravated by the
+**same-machine topology** (host, server and emulator all on one box, loopback vs LAN interfaces).
+Debugging it needs host-side RustDesk logs, or — more practically — a **normal topology**: a real
+Android phone as controller and the Windows host on an ordinary network, where RustDesk's own relay
+coordination is exercised the way it's designed. Per the project rule, **a full remote-desktop
+session has NOT been demonstrated yet.**
+
+----
+### (earlier public-server note)
+- A `PunchHoleRequest` for a bogus ID to `rs-ny.rustdesk.com:21116` got a correctly-framed
+  `PunchHoleResponse` back, parsed and surfaced as the server's "target device is offline". Protobuf encode + TCP framing + decode all confirmed.
+
+## What still needs a LIVE ONLINE HOST to verify or finish
+
+Implemented structurally; the remaining path runs only once a real online RustDesk host ID answers:
+
+1. ~~Rendezvous channel framing~~ — **RESOLVED & verified** (`BytesCodec`, TCP).
+2. **Peer connect + handshake.** On a real `PunchHoleResponse` with a peer address, AddrMangle decode →
+   direct/relay socket → the NaCl handshake + login run. The secretbox **nonce constants** in
+   `RustDeskSecureChannel` are the main thing to confirm against a live peer.
+3. **Relay path.** `RelayResponse` is parsed; the relay connect + `RequestRelay` framing is a follow-up
+   (currently reports a clear "relay follow-up" status instead of pretending).
+4. **Same-LAN `FetchLocalAddr`** path: reported, not yet handled.
+5. **Video decode (Phase 2b):** `EncodedVideoFrame` → MediaCodec onto the surface; input serialization.
+
+## Phase 2b (next increment)
+
+- Video decode: `EncodedVideoFrame` → `MediaCodec` (VP9/VP8/H264/H265) onto the `RemoteScreen` surface.
+  The engine already extracts frames per codec in `RustDeskSession.Event.VideoFrame`.
+- Input: serialize `MouseEvent` / `KeyEvent` and send encrypted (hooks exist in `sendInput`).
+
+## How to demonstrate a real connection (needed to call Phase 2 "done")
+
+Per the project rule against claiming success unproven, a live run needs:
+1. A Windows PC running **RustDesk** showing its **ID + password** (and, for a self-hosted server,
+   set that host in the app's Settings; otherwise it uses `rs-ny.rustdesk.com`).
+2. An Android device/emulator running this APK, both able to reach the rendezvous server.
+
+With those, I can iterate on items 1–2 above until `login_response{peer_info}` arrives (status →
+CONNECTED), then build out video (2b).
+
+---
+
+## License notice (important)
+
+This client is **interoperable with RustDesk and derived from RustDesk's AGPL-3.0 project**: the
+`.proto` schemas under `app/src/main/proto/` are copied from RustDesk, and the handshake/auth logic
+follows RustDesk source. Distributing this app therefore carries **AGPL-3.0** obligations (offer
+corresponding source under AGPL, including to users who interact with it over a network). This is
+legitimate open-source reuse — unlike the original UltraViewer-impersonation goal (see
+the first analysis) — but it is strong copyleft. If a non-copyleft result is required, switch
+the protocol module to VNC/RFB (BSD-style); the UI and architecture are protocol-agnostic and would
+be reused unchanged.
+
+### Phase 2d: public server (2026-12-23, works on the same network only)
+
+The app now supports rs-ny.rustdesk.com: published server key, relay address taken from the server's
+answer (port 21117 on the ID server itself is refused), same-network answers, a check that the signed
+key is for the requested ID, and connection retries. A live session through it worked with the phone on
+Wi-Fi (19:58). From mobile data the server REFUSES (20:12):
+"this public server currently requires users to log in before connecting"; it also says it is for demo
+and testing only. That is their access rule, so the app must not work around it. Remote use therefore
+needs our own server on an address the phone can reach. Same-network sessions may go direct
+(27 fps, 20:10) or through a relay (under 4 fps with per-frame acks; not re-measured since).
+The PC's RustDesk was switched to the public server through its
+settings; `rustdesk-pc-settings-backup.toml` holds the previous (test server) values.
+
+### Mobile data (2026-12-23)
+
+At 20:32 the user connected from mobile data through the public server (relay ovh-fr2), although it had
+refused at 20:12, so its login rule is not applied every time; don't rely on it. They reported an
+unstable frame rate. Likely cause, from RustDesk's `video_qos.rs`: with no cap the host climbs towards
+30 fps, cuts back when the link queues, and climbs again. On a metered network the app now asks for at
+most 15 fps and low image quality at login; Wi-Fi is unchanged. Built and unit-tested; NOT yet tried on
+mobile data. To confirm from the PC: its log's "Option update" line should show custom_fps: 15.
+
+Correction (20:41): the phone still had the 20:08 build (no cap) for that 20:32-20:35 session, and the
+user calls it "steadier". Its own log: 7-11 fps (one dip to 2) until 20:34:26, then 19-29 fps to the
+end. That is one slow stretch and one fast one, not the repeated climb-and-cut guessed above; the cause
+of the slow stretch is unknown (signal, relay, or little moving on screen). The 15 fps cap would have
+LOWERED the good stretch. Compare both builds on mobile data before keeping the cap.
+
+Frame-rate measurements with the capped build (installed 20:42):
+- 20:45 mobile data, cap in use (PC log: Low, custom_fps 15): 7-9 fps, user's own screen content.
+- 20:44 Wi-Fi, no cap, user's own content: 8-13 fps.
+- 20:48 Wi-Fi, no cap, constantly scrolling window: 22-24 fps. So low numbers can just mean a still screen.
+- 21:12 mobile data with the scrolling window: REFUSED by the public server (login required), like 20:12.
+Whether the cap helps is therefore still unknown. The public server is not dependable for mobile data;
+the next step is our own server, reached over Tailscale (already running on the PC, not on the phone).
+
+### Phase 2e: own server over Tailscale (2026-12-23)
+
+PC RustDesk and the phone app both use hbbs/hbbr on this PC at its Tailscale address (100.64.0.1);
+hbbs runs with `-k _ -r 100.64.0.1:21117`. Both devices must have Tailscale on. The server was started
+by hand and does not survive a reboot. Session verified at 21:17 on Wi-Fi through Tailscale: 25-28 fps.
+Mobile data: connected at 21:19:53 with Wi-Fi off (cap applied), but the phone's Samsung "auto turn on
+Wi-Fi" feature restored Wi-Fi within about 5-10 s, so no usable mobile frame rate yet. Test away from home.
+Detail: the first ~4-8 s of that 21:19:53 session ran on mobile data at the 15 fps cap, and the session
+carried on at 14 fps without dropping when the phone moved back to Wi-Fi. Too short to judge the cap.
+
+The server now starts at Windows sign-in through two scheduled tasks, 'Ultra Remote ID server' and 'Ultra Remote relay server' (hidden, normal user rights, 21:22). A reboot itself has not been tested.
+RustDesk itself opens 15 s after sign-in through a third task, 'Ultra Remote RustDesk'.
+
+### Phase 2f: self-adjusting frame rate on mobile data (2026-12-23)
+
+`FrameRateGovernor` replaces the fixed 15 fps cap on metered networks: starts at 20, moves between 10 and
+30 using the host's once-a-second delay report (TestDelay.last_delay), and sends changes as
+Misc.option.custom_fps. It climbs only while the picture is moving and backs off from rates that fail.
+Logs under `UltraRemoteRate`. 26 unit tests pass. Live test 21:32 over Tailscale on Wi-Fi with a
+temporary build that throttled reading: 20 -> 30 in 11 s; at 600 kbps -> 20 -> 10 within 12 s, delay
+peaked at 6.2 s and was back under 100 ms after ~25 s; throttle off: back to 25 in ~28 s. Real mobile
+data NOT yet tested.
+
+Real mobile data, 21:39:33 (direct Tailscale path, not relayed): limit 20 -> 10 -> 15 -> 10. The limit
+reacted, but the probe delay still reached 5-7 s several times at 10 fps, with the PC sending roughly
+0.4-0.8 Mbps. RustDesk's encoder targets a bitrate, so fewer frames alone do not send fewer bytes.
+Next step: lower the picture quality (custom_image_quality) together with the frame rate.

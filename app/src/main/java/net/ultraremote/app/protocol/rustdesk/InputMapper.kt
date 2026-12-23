@@ -1,0 +1,73 @@
+package net.ultraremote.app.protocol.rustdesk
+
+import net.ultraremote.app.input.InputEvent
+import net.ultraremote.app.input.RemoteKey
+import net.ultraremote.app.proto.ControlKey
+import net.ultraremote.app.proto.KeyEvent
+import net.ultraremote.app.proto.KeyboardMode
+import net.ultraremote.app.proto.Message
+import net.ultraremote.app.proto.MouseEvent
+
+/**
+ * [InputEvent] to RustDesk wire messages. The mouse mask is `type | button << 3`
+ * (rustdesk src/common.rs `input`; host side: src/server/input_service.rs).
+ */
+object InputMapper {
+    private const val MOVE = 0
+    private const val DOWN = 1
+    private const val UP = 2
+    private const val WHEEL = 3
+
+    /** @param originX left edge of the shown display on the host's whole desktop; likewise [originY]. */
+    fun toMessage(event: InputEvent, originX: Int, originY: Int): Message = when (event) {
+        is InputEvent.MouseMove -> mouse(MOVE, event.x + originX, event.y + originY)
+        is InputEvent.MouseButton -> {
+            val button = when (event.button) {
+                InputEvent.Button.LEFT -> 1
+                InputEvent.Button.RIGHT -> 2
+            }
+            mouse((if (event.down) DOWN else UP) or (button shl 3), event.x + originX, event.y + originY)
+        }
+        is InputEvent.MouseWheel -> mouse(WHEEL, 0, event.notches)
+        // `press` makes the host do key down and key up.
+        is InputEvent.Key -> key(event.modifiers) { setPress(true).setControlKey(controlKey(event.key)) }
+        is InputEvent.Shortcut -> key(event.modifiers) { setPress(true).setChr(event.char.code) }
+        is InputEvent.Text -> key(emptySet()) { setSeq(event.text) }
+    }
+
+    private fun mouse(mask: Int, x: Int, y: Int): Message =
+        Message.newBuilder().setMouseEvent(MouseEvent.newBuilder().setMask(mask).setX(x).setY(y)).build()
+
+    private fun key(modifiers: Set<InputEvent.Modifier>, build: KeyEvent.Builder.() -> Unit): Message {
+        val event = KeyEvent.newBuilder().setMode(KeyboardMode.Legacy).apply(build)
+        for (m in modifiers) {
+            event.addModifiers(
+                when (m) {
+                    InputEvent.Modifier.CTRL -> ControlKey.Control
+                    InputEvent.Modifier.ALT -> ControlKey.Alt
+                    InputEvent.Modifier.SHIFT -> ControlKey.Shift
+                }
+            )
+        }
+        return Message.newBuilder().setKeyEvent(event).build()
+    }
+
+    private fun controlKey(key: RemoteKey): ControlKey = when (key) {
+        RemoteKey.ENTER -> ControlKey.Return
+        RemoteKey.BACKSPACE -> ControlKey.Backspace
+        RemoteKey.TAB -> ControlKey.Tab
+        RemoteKey.ESCAPE -> ControlKey.Escape
+        RemoteKey.DELETE -> ControlKey.Delete
+        RemoteKey.WINDOWS -> ControlKey.Meta
+        RemoteKey.HOME -> ControlKey.Home
+        RemoteKey.END -> ControlKey.End
+        RemoteKey.PAGE_UP -> ControlKey.PageUp
+        RemoteKey.PAGE_DOWN -> ControlKey.PageDown
+        RemoteKey.LEFT -> ControlKey.LeftArrow
+        RemoteKey.UP -> ControlKey.UpArrow
+        RemoteKey.DOWN -> ControlKey.DownArrow
+        RemoteKey.RIGHT -> ControlKey.RightArrow
+        RemoteKey.F5 -> ControlKey.F5
+        RemoteKey.F11 -> ControlKey.F11
+    }
+}

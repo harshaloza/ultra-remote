@@ -1,0 +1,20 @@
+# Build output and tool caches
+/.gradle/
+/.kotlin/
+/build/
+/app/build/
+*.apk
+*.aab
+.idea/
+*.iml
+
+# This computer only
+/local.properties
+/rustdesk-pc-settings-backup.toml
+
+# Secrets must never be committed
+*.jks
+*.keystore
+keystore.properties
+id_ed25519*
+.env
