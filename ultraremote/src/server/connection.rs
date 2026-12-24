@@ -430,6 +430,8 @@ pub struct Connection<'a> {
     // by peer
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     show_my_cursor: bool,
+    #[cfg(windows)]
+    screen_border: bool,
     // by peer
     disable_clipboard: bool,
     // by peer
@@ -674,6 +676,8 @@ impl Connection<'_> {
             disable_keyboard: false,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             show_my_cursor: false,
+            #[cfg(windows)]
+            screen_border: true,
             tx_input,
             video_ack_required: false,
             server_audit_conn: "".to_owned(),
@@ -2137,6 +2141,13 @@ impl Connection<'_> {
                 "supported_privacy_mode_impl".into(),
                 json!(privacy_mode::get_supported_privacy_mode_impl()),
             );
+            // Present: the other side may ask for its own arrow and the border here.
+            if crate::platform::windows::is_win_10_or_greater() {
+                platform_additions.insert(
+                    "screen_border".into(),
+                    json!(crate::whiteboard::is_border_enabled()),
+                );
+            }
         }
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         {
@@ -2495,8 +2506,28 @@ impl Connection<'_> {
         }
     }
 
-    fn on_remote_authorized(&self) {
+    /// Shows the other side's arrow and the glowing border on this PC's screens.
+    #[cfg(windows)]
+    fn show_on_screens(&self) {
+        if self.is_authed_remote_conn() && crate::platform::windows::is_win_10_or_greater() {
+            crate::whiteboard::show(
+                crate::whiteboard::get_key_cursor(self.inner.id),
+                self.show_my_cursor,
+                self.screen_border,
+            );
+        }
+    }
+
+    fn on_remote_authorized(&mut self) {
         self.update_codec_on_login();
+        #[cfg(windows)]
+        {
+            // The other options of the login are applied later; the border would show until then.
+            if let Some(o) = self.options_in_login.as_ref() {
+                self.screen_border = o.screen_border.enum_value() != Ok(BoolOption::No);
+            }
+            self.show_on_screens();
+        }
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         if config::option2bool(
             "allow-remove-wallpaper",
@@ -5376,8 +5407,16 @@ impl Connection<'_> {
             }
         }
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        #[cfg(windows)]
+        if let Ok(q) = o.screen_border.enum_value() {
+            if q != BoolOption::NotSet {
+                self.screen_border = q == BoolOption::Yes;
+                self.show_on_screens();
+            }
+        }
         if let Ok(q) = o.show_my_cursor.enum_value() {
             if q != BoolOption::NotSet {
+                #[cfg(not(windows))]
                 use crate::whiteboard;
                 self.show_my_cursor = q == BoolOption::Yes;
                 #[cfg(target_os = "windows")]
@@ -5397,6 +5436,9 @@ impl Connection<'_> {
                 };
                 if q == BoolOption::Yes {
                     if not_support_msg.is_empty() {
+                        #[cfg(windows)]
+                        self.show_on_screens();
+                        #[cfg(not(windows))]
                         whiteboard::register_whiteboard(whiteboard::get_key_cursor(self.inner.id));
                     } else {
                         let mut msg_out = Message::new();
@@ -5410,12 +5452,11 @@ impl Connection<'_> {
                         msg_out.set_message_box(res);
                         self.send(msg_out).await;
                     }
-                } else {
-                    if not_support_msg.is_empty() {
-                        whiteboard::unregister_whiteboard(whiteboard::get_key_cursor(
-                            self.inner.id,
-                        ));
-                    }
+                } else if not_support_msg.is_empty() {
+                    #[cfg(windows)]
+                    self.show_on_screens();
+                    #[cfg(not(windows))]
+                    whiteboard::unregister_whiteboard(whiteboard::get_key_cursor(self.inner.id));
                 }
             }
         }
@@ -6344,6 +6385,7 @@ impl Connection<'_> {
             && Self::is_bool_option_not_set(option.disable_camera)
             && Self::is_bool_option_not_set(option.terminal_persistent)
             && Self::is_bool_option_not_set(option.show_my_cursor)
+            && Self::is_bool_option_not_set(option.screen_border)
     }
 
     fn is_connection_housekeeping_message(msg: &Message) -> bool {
@@ -6485,7 +6527,8 @@ impl Connection<'_> {
             && Self::is_bool_option_not_set(option.follow_remote_window)
             && Self::is_bool_option_not_set(option.disable_camera)
             && Self::is_bool_option_not_set(option.terminal_persistent)
-            && Self::is_bool_option_not_set(option.show_my_cursor))
+            && Self::is_bool_option_not_set(option.show_my_cursor)
+            && Self::is_bool_option_not_set(option.screen_border))
     }
 
     fn option_has_non_terminal_login_field(option: &OptionMessage) -> bool {
@@ -6505,6 +6548,7 @@ impl Connection<'_> {
             || !Self::is_bool_option_not_set(option.follow_remote_window)
             || !Self::is_bool_option_not_set(option.disable_camera)
             || !Self::is_bool_option_not_set(option.show_my_cursor)
+            || !Self::is_bool_option_not_set(option.screen_border)
     }
 
     fn option_has_any_field(option: &OptionMessage) -> bool {

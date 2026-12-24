@@ -552,6 +552,12 @@ class _GeneralState extends State<_General> {
       if (!isWeb && !outgoingOnly)
         _OptionCheckBox(context, 'Adaptive bitrate', kOptionEnableAbr),
       if (!isWeb) wallpaper(),
+      if (isWindows && !bind.isOutgoingOnly())
+        _OptionCheckBox(
+          context,
+          'Show a glowing border while connected',
+          kOptionEnableScreenBorder,
+        ),
       if (!isWeb && !incomingOnly) ...[
         _OptionCheckBox(
           context,
@@ -2682,6 +2688,23 @@ class _AboutState extends State<_About> {
                     translate('End-user license agreement'),
                     style: linkStyle,
                   ).marginSymmetric(vertical: 4.0)),
+              InkWell(
+                  onTap: () => showDialog(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                            title: Text(translate('Legal notices')),
+                            content: const SelectionArea(
+                                child: Text(kLegalNotice)),
+                            actions: [
+                              TextButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: Text(translate('Close')))
+                            ],
+                          )),
+                  child: Text(
+                    translate('Legal notices'),
+                    style: linkStyle,
+                  ).marginSymmetric(vertical: 4.0)),
               Container(
                 decoration: const BoxDecoration(color: Color(0xFF0B5C51)),
                 padding:
@@ -2704,11 +2727,6 @@ class _AboutState extends State<_About> {
                               license,
                               style: const TextStyle(color: Colors.white),
                             ),
-                          const Text(
-                            kLegalNotice,
-                            style:
-                                TextStyle(fontSize: 11, color: Colors.white70),
-                          ).marginOnly(top: 8.0)
                         ],
                       ),
                     ),

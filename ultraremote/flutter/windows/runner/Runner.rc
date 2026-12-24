@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "Ultra Remote" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "UltraRemote" "\0"
-            VALUE "LegalCopyright", "Based on RustDesk, Copyright © 2026 Purslane Tech Pte. Ltd. GNU AGPL v3." "\0"
+            VALUE "LegalCopyright", "Free software under the GNU AGPL v3. See Legal notices in Settings, About." "\0"
             VALUE "OriginalFilename", "UltraRemote.exe" "\0"
             VALUE "ProductName", "Ultra Remote" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

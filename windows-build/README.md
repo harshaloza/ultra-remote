@@ -1,6 +1,6 @@
 # Ultra Remote for Windows
 
-`UltraRemote-1.5.5-x86_64.exe` is the renamed RustDesk from `rustdesk/`, built by GitHub
+`UltraRemote-1.5.5-x86_64.exe` is built from `ultraremote/`, built by GitHub
 (`.github/workflows/build-windows.yml`) from commit `70251e9`. Checksum: `SHA256SUMS.txt`.
 
 - Not signed, so Windows may warn about an unknown publisher.

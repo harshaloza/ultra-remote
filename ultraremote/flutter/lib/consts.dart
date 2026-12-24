@@ -21,7 +21,7 @@ const kKeyTranslateMode = 'translate';
 
 const String kProjectUrl = 'https://github.com/harshaloza/ultra-remote';
 const String kLicenseUrl = 'https://www.gnu.org/licenses/agpl-3.0.html';
-// The licence (AGPL v3) requires the program to keep showing this.
+// The licence (AGPL v3) requires the program to keep showing this. It is under Legal notices in About.
 const String kLegalNotice =
     'Based on RustDesk, Copyright © Purslane Tech Pte. Ltd., with changes.\n'
     'Free software under the GNU AGPL v3, without any warranty.';
@@ -187,6 +187,7 @@ const String kOptionAllowAlwaysSoftwareRender = "allow-always-software-render";
 const String kOptionEnableCheckUpdate = "enable-check-update";
 const String kOptionAllowAutoUpdate = "allow-auto-update";
 const String kOptionAllowRemoveWallpaper = "allow-remove-wallpaper";
+const String kOptionEnableScreenBorder = "enable-screen-border";
 const String kOptionStopService = "stop-service";
 const String kOptionDirectxCapture = "enable-directx-capture";
 const String kOptionAllowRemoteCmModification = "allow-remote-cm-modification";

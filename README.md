@@ -7,7 +7,7 @@ RustDesk protocol.
 |---|---|
 | `app/` | The Android app |
 | `windows-build/` | The finished Windows program |
-| `rustdesk/` | RustDesk's source code, renamed to Ultra Remote. See `rustdesk/CHANGES-FROM-RUSTDESK.md` |
+| `ultraremote/` | The Windows program's source code. See `ultraremote/CHANGES.md` |
 | `PHASE-2-NOTES.md` | How the connection works, test results and known limits |
 | the first analysis | The early analysis that led to using RustDesk |
 

@@ -4,7 +4,7 @@ version = "1.5.5"
 authors = ["rustdesk <info@rustdesk.com>"]
 edition = "2021"
 build= "build.rs"
-description = "Ultra Remote, based on RustDesk"
+description = "Ultra Remote"
 default-run = "rustdesk"
 rust-version = "1.75"
 
@@ -273,7 +273,7 @@ webrtc-sctp = { git = "https://github.com/rustdesk-org/webrtc", rev = "e4e17990e
 fsevent = { git = "https://github.com/rustdesk-org/fsevent-rust", rev = "c491027a537da2b968aaaebf670ae533a4230c40" }
 
 [package.metadata.winres]
-LegalCopyright = "Based on RustDesk, Copyright © 2026 Purslane Tech Pte. Ltd. GNU AGPL v3."
+LegalCopyright = "Free software under the GNU AGPL v3. See Legal notices in Settings, About."
 CompanyName = "Ultra Remote"
 ProductName = "Ultra Remote"
 FileDescription = "Ultra Remote"

@@ -2,7 +2,7 @@
 name = "rustdesk-portable-packer"
 version = "1.5.5"
 edition = "2021"
-description = "Ultra Remote, based on RustDesk"
+description = "Ultra Remote"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -27,7 +27,7 @@ windows = { version = "0.61", features = [
 native-windows-gui = {version = "1.0", default-features = false, features = ["animation-timer", "image-decoder"]}
 
 [package.metadata.winres]
-LegalCopyright = "Based on RustDesk, Copyright © 2026 Purslane Tech Pte. Ltd. GNU AGPL v3."
+LegalCopyright = "Free software under the GNU AGPL v3. See Legal notices in Settings, About."
 CompanyName = "Ultra Remote"
 ProductName = "Ultra Remote"
 OriginalFilename = "UltraRemote.exe"

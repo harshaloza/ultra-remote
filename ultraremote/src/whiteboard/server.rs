@@ -2,7 +2,7 @@ use super::CustomEvent;
 use crate::ipc::{new_listener, Connection, Data};
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 use hbb_common::tokio::sync::mpsc::unbounded_channel;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(target_os = "linux")]
 use hbb_common::ResultType;
 use hbb_common::{
     allow_err, log,
@@ -112,7 +112,7 @@ async fn handle_new_stream(mut conn: Connection) {
     });
 }
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(target_os = "linux")]
 pub(super) fn get_displays_rect() -> ResultType<(i32, i32, u32, u32)> {
     let displays = crate::server::display_service::try_get_displays()?;
     let mut min_x = i32::MAX;
@@ -133,6 +133,7 @@ pub(super) fn get_displays_rect() -> ResultType<(i32, i32, u32, u32)> {
     Ok((x, y, w, h))
 }
 
+#[cfg(not(target_os = "windows"))]
 #[inline]
 pub(super) fn argb_to_rgba(argb: u32) -> (u8, u8, u8, u8) {
     (

@@ -23,7 +23,15 @@ lazy_static! {
     static ref CONNS: RwLock<HashMap<String, Conn>> = Default::default();
 }
 
+#[derive(Default)]
+struct Wanted {
+    arrow: bool,
+    border: bool,
+}
+
 struct Conn {
+    #[cfg_attr(not(windows), allow(dead_code))]
+    wanted: Wanted,
     last_cursor_pos: (f32, f32), // For click ripple
     last_cursor_evt: LastCursorEvent,
 }
@@ -39,6 +47,32 @@ pub fn get_key_cursor(conn_id: i32) -> String {
     format!("{}-cursor", conn_id)
 }
 
+/// Whether this PC's settings allow the border.
+#[cfg(windows)]
+pub fn is_border_enabled() -> bool {
+    let key = base::config::keys::OPTION_ENABLE_SCREEN_BORDER;
+    hbb_common::config::option2bool(key, &hbb_common::config::Config::get_option(key))
+}
+
+/// Shows, for connection [k], its arrow and the border. It lasts until `unregister_whiteboard`.
+#[cfg(windows)]
+pub fn show(k: String, arrow: bool, border: bool) {
+    register_whiteboard(k.clone());
+    if let Some(conn) = CONNS.write().unwrap().get_mut(&k) {
+        conn.wanted = Wanted { arrow, border };
+    }
+}
+
+/// What the connections together ask for. The setting is read each time, so that a change counts at once.
+#[cfg(windows)]
+fn wanted() -> (bool, bool) {
+    let conns = CONNS.read().unwrap();
+    (
+        conns.values().any(|c| c.wanted.border) && is_border_enabled(),
+        conns.values().any(|c| c.wanted.arrow),
+    )
+}
+
 pub fn register_whiteboard(k: String) {
     std::thread::spawn(|| {
         allow_err!(start_whiteboard_());
@@ -48,6 +82,7 @@ pub fn register_whiteboard(k: String) {
         conns.insert(
             k,
             Conn {
+                wanted: Default::default(),
                 last_cursor_pos: (0.0, 0.0),
                 last_cursor_evt: LastCursorEvent {
                     evt: None,
@@ -65,12 +100,14 @@ pub fn unregister_whiteboard(k: String) {
     let is_conns_empty = conns.is_empty();
     drop(conns);
 
-    TX_WHITEBOARD.read().unwrap().as_ref().map(|tx| {
-        allow_err!(tx.send((k, CustomEvent::Clear)));
-    });
+    send(k, CustomEvent::Clear);
     if is_conns_empty {
         std::thread::spawn(|| {
             let mut whiteboard = TX_WHITEBOARD.write().unwrap();
+            // The other side may have come back meanwhile.
+            if !CONNS.read().unwrap().is_empty() {
+                return;
+            }
             whiteboard.as_ref().map(|tx| {
                 allow_err!(tx.send(("".to_string(), CustomEvent::Exit)));
                 // Simple sleep to wait the whiteboard process exiting.
@@ -91,8 +128,8 @@ pub fn update_whiteboard(k: String, e: CustomEvent) {
             conn.last_cursor_evt.c += 1;
             conn.last_cursor_evt.tm = Instant::now();
             if cursor.btns == 0 {
-                // Send one movement event every 4.
-                if conn.last_cursor_evt.c > 3 {
+                // Send one movement event every 4. On Windows all: it draws only as often as needed.
+                if cfg!(windows) || conn.last_cursor_evt.c > 3 {
                     conn.last_cursor_evt.c = 0;
                     conn.last_cursor_evt.evt = None;
                     tx_send_event(conn, k, e);
@@ -128,9 +165,17 @@ fn tx_send_event(conn: &mut Conn, k: String, event: CustomEvent) {
         }
     }
 
-    TX_WHITEBOARD.read().unwrap().as_ref().map(|tx| {
-        allow_err!(tx.send((k, event)));
-    });
+    send(k, event);
+}
+
+/// Never waits: while the program that draws is starting, there is nothing to send to, and the caller
+/// handles the other side's mouse.
+fn send(k: String, event: CustomEvent) {
+    if let Ok(tx) = TX_WHITEBOARD.try_read() {
+        if let Some(tx) = tx.as_ref() {
+            allow_err!(tx.send((k, event)));
+        }
+    }
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -207,18 +252,24 @@ async fn start_whiteboard_() -> ResultType<()> {
 
     let mut stream = stream.ok_or(anyhow!("none stream"))?;
     let (tx, mut rx) = unbounded_channel();
-    tx_whiteboard.replace(tx);
+    tx_whiteboard.replace(tx.clone());
     drop(tx_whiteboard);
     let _call_on_ret = crate::common::SimpleCallOnReturn {
         b: true,
         f: Box::new(move || {
-            let _ = TX_WHITEBOARD.write().unwrap().take();
+            // A newer one may have taken its place.
+            let mut current = TX_WHITEBOARD.write().unwrap();
+            if current.as_ref().map_or(false, |c| c.same_channel(&tx)) {
+                current.take();
+            }
         }),
     };
 
     let dur = tokio::time::Duration::from_millis(300);
     let mut timer = interval_at(tokio::time::Instant::now() + dur, dur);
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    #[cfg(windows)]
+    let (mut shown, mut shown_at) = ((false, false), None::<Instant>);
     loop {
         tokio::select! {
             res = rx.recv() => {
@@ -228,6 +279,7 @@ async fn start_whiteboard_() -> ResultType<()> {
                             break;
                         } else {
                             allow_err!(stream.send(&Data::Whiteboard(data)).await);
+                            #[cfg(not(windows))]
                             timer.reset();
                         }
                     }
@@ -237,6 +289,21 @@ async fn start_whiteboard_() -> ResultType<()> {
                 }
             },
             _ = timer.tick() => {
+                #[cfg(windows)]
+                {
+                    // Again now and then: the drawing side ignores what comes before it is ready.
+                    let now = wanted();
+                    if now != shown || shown_at.map_or(true, |t| t.elapsed().as_secs() >= 2) {
+                        let (border, arrows) = now;
+                        let show = Data::Whiteboard(("".to_string(), CustomEvent::Show { border, arrows }));
+                        if let Err(e) = stream.send(&show).await {
+                            log::warn!("The border program has ended: {}", e);
+                            break;
+                        }
+                        shown = now;
+                        shown_at = Some(Instant::now());
+                    }
+                }
                 let mut conns = CONNS.write().unwrap();
                 for (k, conn) in conns.iter_mut() {
                     if conn.last_cursor_evt.tm.elapsed().as_millis() > 300 {
