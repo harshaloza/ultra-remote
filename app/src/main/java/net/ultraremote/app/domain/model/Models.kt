@@ -20,6 +20,7 @@ enum class SessionState {
     PUNCHING,           // attempting direct P2P hole-punch
     RELAY_FALLBACK,     // P2P failed, switching to relay
     AUTHENTICATING,     // sending credentials to the peer
+    CODE_NEEDED,        // the password was right; the PC also wants its two-factor code
     CONNECTED,
     DISCONNECTED,
     FAILED,
@@ -35,6 +36,8 @@ data class SessionStatus(
     val state: SessionState = SessionState.IDLE,
     val transport: TransportKind = TransportKind.NONE,
     val message: String = "",
+    /** The two-factor code was sent and the PC hasn't answered yet. */
+    val checkingCode: Boolean = false,
     val remoteWidth: Int = 0,
     val remoteHeight: Int = 0,
     /** True once the first video frame is on screen. */

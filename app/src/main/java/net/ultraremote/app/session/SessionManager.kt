@@ -54,5 +54,7 @@ class SessionManager(private val engine: ProtocolEngine) {
 
     suspend fun connect(credentials: Credentials, options: SessionOptions) = engine.connect(credentials, options)
 
+    fun sendCode(code: String) = engine.sendCode(code)
+
     suspend fun disconnect() = engine.disconnect()
 }

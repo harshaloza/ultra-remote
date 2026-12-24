@@ -124,8 +124,12 @@ fun RemoteScreen(
     }
     // Follows the status itself, not what is drawn: drawing pauses while another app is in front.
     LaunchedEffect(vm) {
-        vm.status.map { it.state == SessionState.CONNECTED }.distinctUntilChanged().collect {
-            if (it) SessionService.start(context) else SessionService.stop(context)
+        vm.status.map { it.state }.distinctUntilChanged().collect {
+            when (it) {
+                SessionState.CONNECTED -> SessionService.start(context)
+                SessionState.CODE_NEEDED -> SessionService.start(context, waitingForCode = true)
+                else -> SessionService.stop(context)
+            }
         }
     }
     DisposableEffect(vm) { onDispose { SessionService.stop(context) } }
@@ -355,6 +359,10 @@ private fun RemotePicture(
             }
         }
         if (status.videoShown) return
+    }
+    if (status.state == SessionState.CODE_NEEDED) {
+        CodeForm(status.message.ifBlank { null }, status.checkingCode, vm::sendCode)
+        return
     }
     Column(Modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         if (failed) {

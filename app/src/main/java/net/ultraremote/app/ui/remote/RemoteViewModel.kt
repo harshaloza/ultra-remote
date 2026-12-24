@@ -181,6 +181,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun sendCode(code: String) = session.sendCode(code)
+
     fun disconnect() {
         leaving = true
         viewModelScope.launch { session.disconnect() }

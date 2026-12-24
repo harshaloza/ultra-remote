@@ -31,6 +31,9 @@ interface ProtocolEngine {
     /** Begin a session: resolve via rendezvous, attempt P2P, fall back to relay, authenticate. */
     suspend fun connect(credentials: Credentials, options: SessionOptions = SessionOptions())
 
+    /** Give the PC its two-factor code, while the state is CODE_NEEDED. */
+    fun sendCode(code: String)
+
     /** Called when the pointer is moved at the PC, in pixels of the shown screen. */
     fun setPointerListener(listener: (x: Int, y: Int) -> Unit)
 

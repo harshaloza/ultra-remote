@@ -16,7 +16,8 @@ import net.ultraremote.app.R
 
 /**
  * Shows that a session is running. Without it Android cuts the app's network a few seconds after the
- * user switches to another app, for example to paste text copied on the PC. It does no work itself.
+ * user switches to another app, for example to paste text copied on the PC, or to look up the
+ * two-factor code while signing in. It does no work itself.
  */
 class SessionService : Service() {
 
@@ -24,14 +25,14 @@ class SessionService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+            this, NOTIFICATION_ID, notification(intent?.getBooleanExtra(WAITING_FOR_CODE, false) == true), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
         )
         return START_NOT_STICKY // the session can't be brought back, so neither should this be
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) = stopSelf()
 
-    private fun notification(): Notification {
+    private fun notification(waitingForCode: Boolean): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Running session", NotificationManager.IMPORTANCE_LOW)
         )
@@ -42,8 +43,11 @@ class SessionService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_session)
-            .setContentTitle("Connected to your PC")
-            .setContentText("Tap to go back. Ends after $AWAY_LIMIT_MINUTES minutes in another app, unless files are being copied.")
+            .setContentTitle(if (waitingForCode) "Your PC is waiting for the code" else "Connected to your PC")
+            .setContentText(
+                if (waitingForCode) "Tap to go back and enter it."
+                else "Tap to go back. Ends after $AWAY_LIMIT_MINUTES minutes in another app, unless files are being copied."
+            )
             .setContentIntent(back)
             .setOngoing(true)
             .build()
@@ -54,10 +58,13 @@ class SessionService : Service() {
         const val AWAY_LIMIT_MINUTES = 10
         private const val CHANNEL = "session"
         private const val NOTIFICATION_ID = 1
+        private const val WAITING_FOR_CODE = "waiting for code"
 
         /** Android refuses this when the app isn't in front; the session then simply ends sooner. */
-        fun start(context: Context) {
-            runCatching { context.startForegroundService(Intent(context, SessionService::class.java)) }
+        fun start(context: Context, waitingForCode: Boolean = false) {
+            runCatching {
+                context.startForegroundService(Intent(context, SessionService::class.java).putExtra(WAITING_FOR_CODE, waitingForCode))
+            }
         }
 
         fun stop(context: Context) {

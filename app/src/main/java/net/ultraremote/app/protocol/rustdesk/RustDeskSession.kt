@@ -6,6 +6,7 @@ import net.ultraremote.app.clipboard.ClipboardCodec
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.RemoteDisplay
 import net.ultraremote.app.domain.model.SessionOptions
+import net.ultraremote.app.proto.Auth2FA
 import net.ultraremote.app.proto.ChatMessage
 import net.ultraremote.app.proto.Clipboard
 import net.ultraremote.app.proto.FileTransfer
@@ -34,6 +35,7 @@ import kotlin.random.Random
  *   ← Message{hash}                          (encrypted: salt + challenge)
  *   → Message{login_request}                 (encrypted: hashed password)
  *   ← Message{login_response{peer_info|error}}
+ *   → Message{auth_2fa}                      (only if the error was "2FA Required"; answered by another login_response)
  *   ← Message{video_frame ...}               (Phase 2b: decode onto the surface)
  */
 class RustDeskSession(
@@ -51,6 +53,8 @@ class RustDeskSession(
 ) {
     sealed interface Event {
         data class Secured(val note: String) : Event
+        /** The PC wants a two-factor code: give it to [sendCode]. */
+        data class CodeNeeded(val problem: String?) : Event
         data class LoggedIn(val width: Int, val height: Int, val host: String, val signInScreenReachable: Boolean) : Event
         data class Displays(val all: List<RemoteDisplay>) : Event
         /** The host now shows another screen, or the shown one changed size. */
@@ -86,7 +90,7 @@ class RustDeskSession(
 
             while (true) {
                 val body = transport.receiveFrame() ?: run {
-                    onEvent(Event.Error("Connection closed")); return
+                    onEvent(Event.Error(if (askedForCode) CODE_TOO_LATE else "Connection closed")); return
                 }
                 // A message we can't parse (e.g. a newer type) is skipped, not treated as a disconnect.
                 val msg = runCatching { Message.parseFrom(channel.decrypt(body)) }
@@ -153,6 +157,13 @@ class RustDeskSession(
     private fun sendLogin(hashedPassword: ByteArray) {
         val login = buildLoginRequest(peerId, hashedPassword, myId, myName, sessionId, slowNetwork, options)
         send(Message.newBuilder().setLoginRequest(login).build())
+    }
+
+    @Volatile private var askedForCode = false
+
+    /** A dead connection is reported by the read loop, not here. */
+    fun sendCode(code: String) {
+        if (askedForCode) runCatching { send(Message.newBuilder().setAuth2Fa(Auth2FA.newBuilder().setCode(code)).build()) }
     }
 
     private val sendLock = Any()
@@ -245,29 +256,36 @@ class RustDeskSession(
         if (loggedIn) runCatching { send(misc { setOption(OptionMessage.newBuilder().setDisableAudio(bool(!on))) }) }
     }
 
-    /** @return true when logged in, false when the host rejected the login. */
+    /** @return false when the host rejected the login, so that nothing more will come. */
     private fun handleLoginResponse(resp: LoginResponse, onEvent: (Event) -> Unit): Boolean {
-        when (resp.unionCase) {
-            LoginResponse.UnionCase.ERROR -> onEvent(Event.Rejected(resp.error))
-            LoginResponse.UnionCase.PEER_INFO -> {
+        when (val answer = LoginAnswer.of(resp, askedForCode)) {
+            is LoginAnswer.Refused -> {
+                onEvent(Event.Rejected(answer.reason))
+                return false
+            }
+            is LoginAnswer.CodeNeeded -> {
+                askedForCode = true
+                onEvent(Event.CodeNeeded(answer.problem))
+            }
+            is LoginAnswer.Accepted -> {
+                askedForCode = false
                 loggedIn = true
-                val displays = resp.peerInfo.displaysList
-                val d = displays.getOrNull(resp.peerInfo.currentDisplay) ?: displays.firstOrNull()
+                val displays = answer.pc.displaysList
+                val d = displays.getOrNull(answer.pc.currentDisplay) ?: displays.firstOrNull()
                 onEvent(Event.DisplayOrigin(d?.x ?: 0, d?.y ?: 0))
                 onEvent(
                     Event.LoggedIn(
                         width = d?.width ?: 0,
                         height = d?.height ?: 0,
-                        host = resp.peerInfo.hostname,
-                        signInScreenReachable = resp.peerInfo.sasEnabled,
+                        host = answer.pc.hostname,
+                        signInScreenReachable = answer.pc.sasEnabled,
                     )
                 )
-                onEvent(Event.Displays(displaysOf(resp.peerInfo)))
+                onEvent(Event.Displays(displaysOf(answer.pc)))
                 if (d != null) onEvent(Event.DisplayShown(displays.indexOf(d), d.width, d.height))
             }
-            else -> onEvent(Event.Rejected("Empty login response"))
         }
-        return resp.unionCase == LoginResponse.UnionCase.PEER_INFO
+        return true
     }
 
     private fun emitVideo(msg: Message, onEvent: (Event) -> Unit) {
@@ -300,6 +318,9 @@ class RustDeskSession(
             .setImageQuality(ImageQuality.Low)
             .setCustomFps(FrameRateGovernor.START_FPS)
             .build()
+
+        private const val CODE_TOO_LATE =
+            "The connection closed before a code was accepted. The PC waits about 3 minutes for it. Connect again to try once more."
 
         private const val AWAY_FPS = 1
         /** What the host uses when it isn't told anything. */

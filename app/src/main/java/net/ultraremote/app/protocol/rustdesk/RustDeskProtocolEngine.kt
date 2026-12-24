@@ -214,6 +214,13 @@ class RustDeskProtocolEngine(
         if (adopt(opened.transport)) runSession(opened, credentials)
     }
 
+    override fun sendCode(code: String) {
+        val asked = _status.value
+        if (asked.state != SessionState.CODE_NEEDED || asked.checkingCode) return
+        _status.value = asked.copy(checkingCode = true)
+        io.launch { session?.sendCode(code) }
+    }
+
     /** Take ownership of a freshly opened channel, unless the user already disconnected. */
     private fun adopt(t: Transport): Boolean {
         transport = t
@@ -246,6 +253,8 @@ class RustDeskProtocolEngine(
             if (!closed) when (ev) {
                 is RustDeskSession.Event.Secured ->
                     _status.value = _status.value.copy(message = ev.note)
+                is RustDeskSession.Event.CodeNeeded ->
+                    _status.value = SessionStatus(SessionState.CODE_NEEDED, kind, ev.problem.orEmpty())
                 is RustDeskSession.Event.LoggedIn ->
                     _status.value = SessionStatus(
                         SessionState.CONNECTED, kind,

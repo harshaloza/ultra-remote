@@ -334,3 +334,13 @@ On the phone (Galaxy A55, 2026-12-24): a star set on a PC saved by the older ver
 The test laptop (Lenovo 82K1) can't be woken through its USB Wi-Fi adapter. Its cable port (Realtek) has waking switched on in Windows.
 
 Checked: tests of the address, the signal, the network's broadcast address and the discovery answer; previews. Not checked live: waking a PC, the address lookup.
+
+## 2n. Two-factor login
+
+- When the PC answers the password with "2FA Required", the app asks for the 6-digit code (`CodeForm.kt`) and sends it as `Message.auth_2fa` as soon as it is complete. After a wrong code it asks again (`LoginAnswer.kt`).
+- The PC closes the connection after 3 minutes without a right code.
+- While it waits, the session's notification already runs. Without it Android would cut the connection when the user opens the authenticator app.
+- The connection for files needs no second code: the PC accepts it as part of the same session.
+- The code is never logged or saved. "Trust this device" isn't offered, so the code is asked for every time.
+
+Checked: tests of the PC's answers and of the message; previews of the code screen. Not checked live yet.
