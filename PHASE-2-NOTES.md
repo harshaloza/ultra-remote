@@ -354,4 +354,6 @@ On the phone (Galaxy A55, 2026-12-24, our Windows program): the PC asked for the
 - The button: a tap opens the menu; holding opens it until the finger lifts, and sliding to a row chooses it; dragging right away moves it to the left or right side. The place is remembered. Unused, it fades but stays visible.
 - The strip under the button is excluded from Android's Back gesture, or sliding inwards could leave the session.
 
-Checked: tests of the picture's place and the menu's layout on four screen sizes; previews that tap, hold, slide and drag. Not checked live yet.
+Checked: tests of the picture's place and the menu's layout on four screen sizes; previews that tap, hold, slide and drag.
+
+On the phone (Galaxy A55, 2026-12-24): the picture is at the top, the button shows, fades and was moved, and the choice and place are saved. Not confirmed live: choosing by holding and sliding, and a phone held sideways.
