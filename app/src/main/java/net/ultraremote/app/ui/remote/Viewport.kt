@@ -31,19 +31,22 @@ data class PictureFrame(
 /** Which part of the remote screen is shown, and how large. */
 class Viewport {
     /** @param visible the area for the picture that isn't hidden by the phone keyboard. */
-    private data class Bounds(val visible: Size, val fit: Float, val remoteWidth: Int, val remoteHeight: Int)
+    private data class Bounds(val visible: Size, val fit: Float, val remoteWidth: Int, val remoteHeight: Int, val atTop: Boolean)
 
-    private var bounds by mutableStateOf(Bounds(Size(1f, 1f), 1f, 1, 1))
+    private var bounds by mutableStateOf(Bounds(Size(1f, 1f), 1f, 1, 1, false))
     private var zoom by mutableStateOf(1f)
     /** The remote point wanted in the middle; null for the middle of the remote screen. */
     private var center by mutableStateOf<Offset?>(null)
 
-    /** @param covered pixels at the bottom hidden by the phone keyboard. */
-    fun resize(area: Size, covered: Float, remoteWidth: Int, remoteHeight: Int) {
+    /**
+     * @param covered pixels at the bottom hidden by the phone keyboard.
+     * @param atTop a picture lower than the area goes to its top, so it stays put when the keyboard opens.
+     */
+    fun resize(area: Size, covered: Float, remoteWidth: Int, remoteHeight: Int, atTop: Boolean = false) {
         bounds = Bounds(
             visible = Size(area.width, (area.height - covered).coerceAtLeast(1f)),
             fit = minOf(area.width / remoteWidth, area.height / remoteHeight),
-            remoteWidth, remoteHeight,
+            remoteWidth, remoteHeight, atTop,
         )
     }
 
@@ -53,7 +56,7 @@ class Viewport {
             val c = center ?: Offset(remoteWidth / 2f, remoteHeight / 2f)
             PictureFrame(
                 left = place(visible.width, remoteWidth * s, c.x * s),
-                top = place(visible.height, remoteHeight * s, c.y * s),
+                top = if (atTop && remoteHeight * s <= visible.height) 0f else place(visible.height, remoteHeight * s, c.y * s),
                 width = remoteWidth * s,
                 height = remoteHeight * s,
                 remoteWidth, remoteHeight,

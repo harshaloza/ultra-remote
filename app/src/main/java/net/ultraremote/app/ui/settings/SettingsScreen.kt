@@ -26,6 +26,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var key by remember { mutableStateOf(ConnectionManager.serverKey) }
     var share by remember { mutableStateOf(store.shareClipboard) }
     var sound by remember { mutableStateOf(store.sound) }
+    var floating by remember { mutableStateOf(store.floatingButton) }
     val changed = host != ConnectionManager.rendezvousHost || key != ConnectionManager.serverKey
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
 
@@ -53,6 +54,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
                 Toggle("Play the PC's sound", "On mobile data it starts muted, to keep the picture smooth.", sound) {
                     sound = it; store.sound = it
+                }
+                Spacer(Modifier.height(16.dp))
+                Toggle("Floating button", "One small button instead of the button bar. Tap it, or hold it and slide to a choice.", floating) {
+                    floating = it; store.floatingButton = it
                 }
                 Spacer(Modifier.height(12.dp))
                 Note("Changes apply from the next connection.")

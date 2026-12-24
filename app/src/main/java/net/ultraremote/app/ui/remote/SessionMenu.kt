@@ -39,6 +39,8 @@ fun SessionMenu(
     onRecord: () -> Unit,
     onChat: () -> Unit,
     onFiles: () -> Unit,
+    floating: Boolean = false,
+    onFloating: (Boolean) -> Unit = {},
     onClose: () -> Unit,
 ) {
     var confirm by remember { mutableStateOf<Confirm?>(null) }
@@ -74,6 +76,9 @@ fun SessionMenu(
                     chosen = status.currentDisplay,
                 ) { vm.showDisplay(it); onClose() }
             }
+
+            Heading("Buttons")
+            Choices(listOf("Bar", "Floating"), chosen = if (floating) 1 else 0) { onFloating(it == 1); onClose() }
 
             Heading("Save to this phone")
             Action(Icons.Filled.PhotoCamera, "Take a screenshot", enabled = status.videoShown) { onScreenshot(); onClose() }

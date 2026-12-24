@@ -52,4 +52,14 @@ class ViewportUnitTest {
         val p = v.frame.toPhone(1500f, 1000f)
         assertTrue("$p", p.x in 0f..960f && p.y in 0f..1100f)
     }
+
+    @Test fun an_upright_phone_shows_the_picture_at_the_top_also_with_the_keyboard_open() {
+        fun top(area: Float, covered: Float = 0f) = Viewport().apply { resize(Size(960f, area), covered, 1920, 1080, atTop = true) }
+        assertEquals(0f, top(2000f).frame.top, 0.01f)
+        assertEquals(0f, top(1100f).frame.top, 0.01f)
+        val zoomed = top(2000f).apply { pinch(Offset(480f, 270f), Offset(480f, 270f), 3f) }
+        assertEquals(0f, zoomed.frame.top, 0.01f) // 1620 high still fits in 2000
+        val large = top(1100f).apply { pinch(Offset(480f, 270f), Offset(480f, 270f), 5f) }
+        assertEquals(270f - 270f * 5, large.frame.top, 0.5f) // larger than the area: it stays under the fingers
+    }
 }

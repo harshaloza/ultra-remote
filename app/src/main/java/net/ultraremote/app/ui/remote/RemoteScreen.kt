@@ -31,10 +31,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
@@ -71,6 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -149,6 +152,9 @@ fun RemoteScreen(
     var chatOpen by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     val unread by vm.unreadChat.collectAsStateWithLifecycle()
+    var floating by remember { mutableStateOf(settings.floatingButton) }
+    var place by remember { mutableStateOf(ButtonPlace(settings.floatingRight, settings.floatingDown)) }
+    val openFiles = { keyboardOpen = false; filesOpen = true }
     val openChat = { keyboardOpen = false; filesOpen = false; chatOpen = true }
     LaunchedEffect(chatOpen) { vm.setChatOpen(chatOpen) }
     val recording by vm.recording.collectAsStateWithLifecycle()
@@ -162,7 +168,9 @@ fun RemoteScreen(
         onScreenshot = { vm.screenshot(placeForScreenshot::launch) },
         onRecord = { if (Build.VERSION.SDK_INT >= 29) vm.startRecording() else placeForRecording.launch(vm.recordingName()) },
         onChat = openChat,
-        onFiles = { keyboardOpen = false; filesOpen = true },
+        onFiles = openFiles,
+        floating = floating,
+        onFloating = { floating = it; settings.floatingButton = it },
         onClose = { menuOpen = false },
     )
     val messages = remember { SnackbarHostState() }
@@ -210,20 +218,26 @@ fun RemoteScreen(
         val covered = if (!landscape || !keyRow) 0 else with(LocalDensity.current) {
             (WindowInsets.ime.getBottom(this) - bars.getBottom(this)).coerceAtLeast(0) + KEY_ROW_SIZE.roundToPx()
         }
+        val barSize = if (floating) 0.dp else TOOLBAR_SIZE
         val room = if (landscape) {
-            Modifier.padding(end = TOOLBAR_SIZE)
+            Modifier.padding(end = barSize)
         } else {
-            Modifier.imePadding().padding(bottom = TOOLBAR_SIZE + if (keyRow) KEY_ROW_SIZE else 0.dp)
+            Modifier.imePadding().padding(bottom = barSize + if (keyRow) KEY_ROW_SIZE else 0.dp)
         }
         // One Box for the picture in both orientations, so rotating doesn't recreate the video surface.
         Box(Modifier.fillMaxSize().then(room), contentAlignment = Alignment.Center) {
-            RemotePicture(status, recording, partnerId, vm, trackpad, covered, end)
+            RemotePicture(status, recording, partnerId, vm, trackpad, covered, atTop = !landscape, onLeave = end)
             SnackbarHost(messages, Modifier.align(Alignment.BottomCenter))
         }
         if (connected) KeyboardCapture(keyboardOpen, vm.keyboard)
 
+        val control = connected && status.controlAllowed
+        val switchSound = {
+            vm.setSound(!sound)
+            if (!ConnectionManager.onMeteredNetwork()) settings.sound = !sound
+        }
+        val endOrAsk = { if (files.busy) askToEnd = true else end() }
         val buttons: @Composable () -> Unit = {
-            val control = connected && status.controlAllowed
             ToolbarButton(
                 if (trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp,
                 if (trackpad) "Trackpad" else "Touch",
@@ -234,16 +248,14 @@ fun RemoteScreen(
                 if (sound) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                 if (sound) "Sound" else "Muted",
                 enabled = connected && status.soundAllowed,
-            ) {
-                vm.setSound(!sound)
-                if (!ConnectionManager.onMeteredNetwork()) settings.sound = !sound
-            }
+                onClick = switchSound,
+            )
             ToolbarButton(Icons.Filled.Tune, "More", enabled = connected, unread = unread) { menuOpen = true }
-            ToolbarButton(Icons.Filled.PowerSettingsNew, "End") { if (files.busy) askToEnd = true else end() }
+            ToolbarButton(Icons.Filled.PowerSettingsNew, "End", onClick = endOrAsk)
         }
         val bar = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
         if (landscape) {
-            Column(
+            if (!floating) Column(
                 bar.align(Alignment.CenterEnd).fillMaxHeight().width(TOOLBAR_SIZE),
                 verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -254,13 +266,32 @@ fun RemoteScreen(
         } else {
             Column(Modifier.align(Alignment.BottomCenter).imePadding()) {
                 if (keyRow) SpecialKeys(vm.keyboard, Modifier.height(KEY_ROW_SIZE))
-                Row(
+                if (!floating) Row(
                     bar.fillMaxWidth().height(TOOLBAR_SIZE),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) { buttons() }
             }
         }
+        if (floating) FloatingMenu(
+            listOf(
+                if (trackpad) MenuItem("Use touch", Icons.Filled.TouchApp, control) { trackpad = false }
+                else MenuItem("Use trackpad", Icons.Filled.Mouse, control) { trackpad = true },
+                MenuItem("Keys", Icons.Filled.Keyboard, control) { keyboardOpen = !keyboardOpen },
+                MenuItem(
+                    if (sound) "Mute" else "Sound on",
+                    if (sound) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                    connected && status.soundAllowed, onClick = switchSound,
+                ),
+                MenuItem("Files", Icons.Filled.Folder, connected && status.filesAllowed, onClick = openFiles),
+                MenuItem("Chat", Icons.AutoMirrored.Filled.Chat, connected, unread, onClick = openChat),
+                MenuItem("More", Icons.Filled.Tune, connected) { menuOpen = true },
+                MenuItem("End", Icons.Filled.PowerSettingsNew, ends = true, onClick = endOrAsk),
+            ),
+            place,
+            onPlace = { place = it; settings.floatingRight = it.right; settings.floatingDown = it.down },
+            Modifier.imePadding().padding(bottom = if (keyRow) KEY_ROW_SIZE else 0.dp),
+        )
     }
     // Drawn over the picture, which stays as it is underneath.
     if (filesOpen && connected) FilesScreen(vm, onClose = { filesOpen = false })
@@ -280,6 +311,7 @@ private fun RemotePicture(
     vm: RemoteViewModel,
     trackpad: Boolean,
     covered: Int,
+    atTop: Boolean,
     onLeave: () -> Unit,
 ) {
     val failed = status.state == SessionState.FAILED || status.state == SessionState.DISCONNECTED
@@ -292,7 +324,7 @@ private fun RemotePicture(
         BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
             view.resize(
                 Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()),
-                covered.toFloat(), status.remoteWidth, status.remoteHeight,
+                covered.toFloat(), status.remoteWidth, status.remoteHeight, atTop,
             )
             val pad by rememberUpdatedState(trackpad)
             // The view follows the pointer on the trackpad, and while the phone keyboard hides part of it.
@@ -344,7 +376,11 @@ private fun RemotePicture(
                 else -> null
             }
             Column(
-                Modifier.align(Alignment.TopCenter).padding(8.dp),
+                // Below the picture when there is room, so it hides nothing.
+                Modifier.align(Alignment.TopCenter).offset {
+                    val below = view.frame.run { top + height }.roundToInt()
+                    IntOffset(0, if (atTop && constraints.maxHeight - below > NOTICE_ROOM.roundToPx()) below else 0)
+                }.padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (notice != null) Text(
@@ -454,3 +490,4 @@ private fun arrowPath(unit: Float) = Path().apply {
 
 private val TOOLBAR_SIZE = 80.dp
 private val KEY_ROW_SIZE = 48.dp
+private val NOTICE_ROOM = 120.dp

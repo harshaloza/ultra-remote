@@ -28,12 +28,28 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_CLIPBOARD, true)
         set(value) = prefs.edit().putBoolean(KEY_CLIPBOARD, value).apply()
 
+    /** One floating button during a session, instead of the bar. */
+    var floatingButton: Boolean
+        get() = prefs.getBoolean(KEY_FLOATING, false)
+        set(value) = prefs.edit().putBoolean(KEY_FLOATING, value).apply()
+
+    /** Where the user left it: at which side, and how far down from 0 to 1. */
+    var floatingRight: Boolean
+        get() = prefs.getBoolean(KEY_FLOATING_RIGHT, true)
+        set(value) = prefs.edit().putBoolean(KEY_FLOATING_RIGHT, value).apply()
+    var floatingDown: Float
+        get() = prefs.getFloat(KEY_FLOATING_DOWN, 0.6f)
+        set(value) = prefs.edit().putFloat(KEY_FLOATING_DOWN, value).apply()
+
     /** Whether the user has been asked to allow the "session running" notification. */
     var askedToNotify: Boolean
         get() = prefs.getBoolean(KEY_ASKED_NOTIFY, false)
         set(value) = prefs.edit().putBoolean(KEY_ASKED_NOTIFY, value).apply()
 
     private companion object {
+        const val KEY_FLOATING = "floating_button"
+        const val KEY_FLOATING_RIGHT = "floating_right"
+        const val KEY_FLOATING_DOWN = "floating_down"
         const val KEY_ASKED_NOTIFY = "asked_to_notify"
         const val KEY_SOUND = "sound"
         const val KEY_CLIPBOARD = "share_clipboard"

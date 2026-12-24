@@ -346,3 +346,12 @@ Checked: tests of the address, the signal, the network's broadcast address and t
 Checked: tests of the PC's answers and of the message; previews of the code screen.
 
 On the phone (Galaxy A55, 2026-12-24, our Windows program): the PC asked for the code, and the session started 16 seconds later with the right one. Not checked live: a wrong code, the 3-minute limit, opening files in a session that needed a code.
+
+## 2o. Picture at the top, and a floating button
+
+- On an upright phone the picture is at the top instead of in the middle, so it stays put when the phone keyboard opens. Notices and the recording timer are below it.
+- More > Buttons (or Settings) switches between the button bar and one floating button (`FloatingMenu.kt`), which leaves the whole screen to the picture. The bar is still the default.
+- The button: a tap opens the menu; holding opens it until the finger lifts, and sliding to a row chooses it; dragging right away moves it to the left or right side. The place is remembered. Unused, it fades but stays visible.
+- The strip under the button is excluded from Android's Back gesture, or sliding inwards could leave the session.
+
+Checked: tests of the picture's place and the menu's layout on four screen sizes; previews that tap, hold, slide and drag. Not checked live yet.
