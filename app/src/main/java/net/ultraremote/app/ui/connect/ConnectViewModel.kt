@@ -16,6 +16,7 @@ import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.RecentConnectionsStore
 import net.ultraremote.app.domain.model.RecentConnection
 import net.ultraremote.app.lock.PasswordVault
+import net.ultraremote.app.shortcut.PcShortcuts
 import net.ultraremote.app.wake.WakeOnLan
 
 class ConnectViewModel(app: Application) : AndroidViewModel(app) {
@@ -23,6 +24,8 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
     private val store = RecentConnectionsStore(app)
     private val lan = WakeOnLan(app)
     val vault = PasswordVault(app)
+    private val shortcuts = PcShortcuts(app)
+    val canAddToHome: Boolean = shortcuts.supported
 
     /** The PCs whose password is saved, and whether the phone's fingerprint can be used now. */
     private val _locked = MutableStateFlow(vault.ids())
@@ -58,6 +61,11 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
         vault.forgetAllBut(pcs.map { it.partnerId }.toSet())
         _locked.value = vault.ids()
         _canLock.value = vault.usable
+        shortcuts.update(pcs)
+    }
+
+    fun addToHome(pc: RecentConnection) {
+        if (!shortcuts.add(pc)) tell("Your home screen didn't accept the shortcut.")
     }
 
     fun tell(notice: String) { _notices.trySend(notice) }

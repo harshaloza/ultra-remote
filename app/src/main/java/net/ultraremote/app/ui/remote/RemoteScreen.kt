@@ -107,6 +107,9 @@ fun RemoteScreen(
     partnerId: String,
     onDisconnect: () -> Unit,
     vm: RemoteViewModel = viewModel(),
+    /** The PC whose home screen icon was tapped while this screen was open. */
+    tapped: String? = null,
+    onTappedDone: () -> Unit = {},
 ) {
     val status by vm.status.collectAsStateWithLifecycle()
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -206,6 +209,13 @@ fun RemoteScreen(
     val end = {
         vm.disconnect()
         onDisconnect()
+    }
+    LaunchedEffect(tapped) {
+        if (tapped == null) return@LaunchedEffect
+        val over = vm.status.value.state.let { it == SessionState.FAILED || it == SessionState.DISCONNECTED }
+        if (over) return@LaunchedEffect end() // the first screen then opens that PC
+        if (tapped != partnerId) vm.tell(Notice("End this session first, then open the other PC"))
+        onTappedDone()
     }
     BackHandler(enabled = files.busy) { askToEnd = true }
     if (askToEnd) AlertDialog(

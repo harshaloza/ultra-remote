@@ -420,3 +420,12 @@ Checked: the whole engine against a simulated PC over real sockets (without encr
 
 That test also showed that RustDesk's public server refuses connections from another network unless the user is logged in, which this app can't do. A fresh Ultra Remote on Windows and a fresh app both start on that server, so set your own server on both sides (done on the user's PC and phone on 2026-12-24).
 After that, live on the own server: connected through its relay at 12:39:56, and when the phone changed networks at 12:40:38 the session was back within a second ("is recent session").
+
+## 2v. Home screen shortcuts
+
+- The three dots next to a PC > Add to home screen (`shortcut/PcShortcuts.kt`). The icon opens the app at that PC: with the fingerprint question if its password is saved, else ready to type the password.
+- The icon holds only the ID and name. Any app can send the same intent, so it works only for PCs in the list and never connects by itself.
+- Renaming a PC renames its icon. Removing it from the list switches the icon off (Android doesn't let an app delete it); adding the PC again switches it back on.
+- Tapped during a session with that PC: goes back to it. With another PC: a message to end the session first. After a failed connection: opens the tapped PC.
+
+Checked: tests through the whole app, and previews. Switching an icon back on can't be simulated. Not checked live yet.

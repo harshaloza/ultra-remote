@@ -1,6 +1,7 @@
 package net.ultraremote.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -18,14 +19,19 @@ object Routes {
     fun remote(partnerId: String) = "remote/$partnerId"
 }
 
+/** @param tapped the PC whose home screen icon was tapped; the screen that handles it calls [onTappedDone]. */
 @Composable
-fun UltraRemoteApp() {
+fun UltraRemoteApp(tapped: String? = null, onTappedDone: () -> Unit = {}) {
     val nav = rememberNavController()
+    LaunchedEffect(tapped) {
+        if (tapped != null && nav.currentDestination?.route == Routes.SETTINGS) nav.popBackStack(Routes.CONNECT, inclusive = false)
+    }
     NavHost(navController = nav, startDestination = Routes.CONNECT) {
         composable(Routes.CONNECT) {
             ConnectScreen(
                 onConnect = { partnerId -> nav.navigate(Routes.remote(partnerId)) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
+                tapped = tapped, onTappedDone = onTappedDone,
             )
         }
         composable(Routes.SETTINGS) {
@@ -41,6 +47,7 @@ fun UltraRemoteApp() {
                 RemoteScreen(
                     partnerId = partnerId,
                     onDisconnect = { nav.popBackStack(Routes.CONNECT, inclusive = false) },
+                    tapped = tapped, onTappedDone = onTappedDone,
                 )
             }
         }

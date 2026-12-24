@@ -85,7 +85,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     /** The session's screen is going away, and can't tell the user anything any more. */
     @Volatile private var leaving = false
 
-    private fun tell(notice: Notice) {
+    fun tell(notice: Notice) {
         if (leaving) main.post { Toast.makeText(getApplication(), notice.text, Toast.LENGTH_LONG).show() }
         else _notices.trySend(notice)
     }

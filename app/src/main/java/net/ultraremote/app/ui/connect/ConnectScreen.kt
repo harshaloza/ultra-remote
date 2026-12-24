@@ -45,6 +45,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import net.ultraremote.app.R
@@ -60,6 +62,9 @@ fun ConnectScreen(
     onConnect: (partnerId: String) -> Unit,
     onOpenSettings: () -> Unit,
     vm: ConnectViewModel = viewModel(),
+    /** The PC whose home screen icon was tapped. */
+    tapped: String? = null,
+    onTappedDone: () -> Unit = {},
 ) {
     val partnerId by vm.partnerId.collectAsStateWithLifecycle()
     val password by vm.password.collectAsStateWithLifecycle()
@@ -139,6 +144,17 @@ fun ConnectScreen(
         }
     }
 
+    fun pick(id: String) { if (vm.canLock.value && id in vm.locked.value) unlock(id) else typePassword(id) }
+
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(tapped) {
+        val id = tapped ?: return@LaunchedEffect
+        lifecycle.withResumed {} // Android refuses the fingerprint question before that
+        vm.reload()
+        if (vm.recent.value.any { it.partnerId == id }) pick(id) else vm.tell("That PC is no longer in your list.")
+        onTappedDone()
+    }
+
     fun connect() {
         val id = partnerId
         val typed = password
@@ -209,7 +225,8 @@ fun ConnectScreen(
                     pc,
                     fingerprint = canLock && pc.partnerId in locked,
                     Modifier.animateItem().padding(bottom = 8.dp),
-                    onPick = { if (canLock && pc.partnerId in locked) unlock(pc.partnerId) else typePassword(pc.partnerId) },
+                    onPick = { pick(pc.partnerId) },
+                    onAddToHome = if (vm.canAddToHome) ({ vm.addToHome(pc) }) else null,
                     onForgetPassword = { vm.forgetPassword(pc.partnerId) },
                     onFavourite = { vm.setFavourite(pc.partnerId, !pc.favourite) },
                     onRename = { vm.rename(pc.partnerId, it) },
@@ -346,6 +363,8 @@ private fun PcRow(
     fingerprint: Boolean,
     modifier: Modifier,
     onPick: () -> Unit,
+    /** Null when the home screen takes no shortcuts. */
+    onAddToHome: (() -> Unit)?,
     onForgetPassword: () -> Unit,
     onFavourite: () -> Unit,
     onRename: (String) -> Unit,
@@ -398,6 +417,7 @@ private fun PcRow(
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Options for $name") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (onAddToHome != null) DropdownMenuItem(text = { Text("Add to home screen") }, onClick = { menu = false; onAddToHome() })
                     if (pc.wakeAddress.isBlank()) {
                         DropdownMenuItem(text = { Text("Set up waking") }, onClick = { menu = false; settingWake = true })
                     } else {
