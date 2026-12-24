@@ -52,6 +52,9 @@ class RecentConnectionsStore(context: Context) {
 
     fun remove(partnerId: String) = save(load().filterNot { it.partnerId == partnerId })
 
+    /** Puts back a PC that was removed, with all that was known of it. */
+    fun restore(pc: RecentConnection) = save((listOf(pc) + load().filterNot { it.partnerId == pc.partnerId }).limited(MAX_ENTRIES))
+
     private fun save(list: List<RecentConnection>) {
         val raw = list.joinToString("\n") {
             "${it.partnerId}\u0001${it.alias}\u0001${it.lastConnectedEpochMs}\u0001${if (it.favourite) 1 else 0}\u0001${it.wakeAddress}"

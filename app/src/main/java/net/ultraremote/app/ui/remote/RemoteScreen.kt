@@ -12,6 +12,7 @@ import android.view.SurfaceView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -85,6 +86,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -114,7 +116,9 @@ import net.ultraremote.app.input.PointerFeel
 import net.ultraremote.app.record.RecordingState
 import net.ultraremote.app.service.SessionService
 import net.ultraremote.app.terminal.CommandLine
+import net.ultraremote.app.ui.LimitedText
 import net.ultraremote.app.ui.connect.groupedId
+import net.ultraremote.app.ui.theme.Motion
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -309,21 +313,23 @@ fun RemoteScreen(
             if (!ConnectionManager.onMeteredNetwork()) settings.sound = !sound
         }
         val endOrAsk = { if (files.busy) askToEnd = true else end() }
-        val buttons: @Composable () -> Unit = {
+        val buttons: @Composable (Modifier) -> Unit = { part ->
             ToolbarButton(
+                part,
                 if (trackpad) Icons.Filled.Mouse else Icons.Filled.TouchApp,
                 if (trackpad) "Trackpad" else "Touch",
                 enabled = control,
             ) { trackpad = !trackpad }
-            ToolbarButton(Icons.Filled.Keyboard, "Keys", enabled = control) { keyboardOpen = !keyboardOpen }
+            ToolbarButton(part, Icons.Filled.Keyboard, "Keys", enabled = control) { keyboardOpen = !keyboardOpen }
             ToolbarButton(
+                part,
                 if (sound) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                 if (sound) "Sound" else "Muted",
                 enabled = connected && status.soundAllowed && status.call != CallState.TALKING,
                 onClick = switchSound,
             )
-            ToolbarButton(Icons.Filled.Tune, "More", enabled = connected, unread = unread) { menuOpen = true }
-            ToolbarButton(Icons.Filled.PowerSettingsNew, "End", onClick = endOrAsk)
+            ToolbarButton(part, Icons.Filled.Tune, "More", enabled = connected, unread = unread) { menuOpen = true }
+            ToolbarButton(part, Icons.Filled.PowerSettingsNew, "End", onClick = endOrAsk)
         }
         val panelPlace =
             if (landscape) Modifier.align(Alignment.CenterEnd).padding(end = barSize).width(PANEL_WIDTH).fillMaxHeight()
@@ -339,7 +345,7 @@ fun RemoteScreen(
                 bar.align(Alignment.CenterEnd).fillMaxHeight().width(TOOLBAR_SIZE),
                 verticalArrangement = Arrangement.SpaceEvenly,
                 horizontalAlignment = Alignment.CenterHorizontally,
-            ) { buttons() }
+            ) { buttons(Modifier.weight(1f).fillMaxWidth()) }
             if (keyRow) {
                 SpecialKeys(vm.keyboard, Modifier.align(Alignment.BottomCenter).imePadding().height(KEY_ROW_SIZE))
             }
@@ -350,7 +356,7 @@ fun RemoteScreen(
                     bar.fillMaxWidth().height(TOOLBAR_SIZE),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
-                ) { buttons() }
+                ) { buttons(Modifier.weight(1f).fillMaxHeight()) }
             }
         }
         if (floating) FloatingMenu(
@@ -415,17 +421,17 @@ fun RemoteScreen(
         )
     }
     // Drawn over the picture, which stays as it is underneath.
-    if (filesOpen && connected) FilesScreen(vm, onClose = { filesOpen = false })
+    AnimatedVisibility(filesOpen && connected, enter = Motion.rise, exit = Motion.sink) { FilesScreen(vm, onClose = { filesOpen = false }) }
     // Also stays when the connection is lost: what it showed can still be read and copied.
     val commands by vm.commandLine.state.collectAsStateWithLifecycle()
-    if (commandsOpen && (connected || commands.phase != CommandLine.Phase.NONE)) CommandLineScreen(
-        status.hostName, vm.commandLine, vm.commandKeyboard, connected, onClose = { commandsOpen = false },
-    )
+    AnimatedVisibility(commandsOpen && (connected || commands.phase != CommandLine.Phase.NONE), enter = Motion.rise, exit = Motion.sink) {
+        CommandLineScreen(status.hostName, vm.commandLine, vm.commandKeyboard, connected, onClose = { commandsOpen = false })
+    }
     // Stays when the connection is lost, so what was said can still be read.
     val lines by vm.chat.collectAsStateWithLifecycle()
-    if (chatOpen && (connected || lines.isNotEmpty())) ChatScreen(
-        status.hostName, lines, connected, draft, onDraft = { draft = it }, onSend = vm::say, onClose = { chatOpen = false },
-    )
+    AnimatedVisibility(chatOpen && (connected || lines.isNotEmpty()), enter = Motion.rise, exit = Motion.sink) {
+        ChatScreen(status.hostName, lines, connected, draft, onDraft = { draft = it }, onSend = vm::say, onClose = { chatOpen = false })
+    }
 }
 
 /** @param covered pixels at the bottom hidden by the phone keyboard and key row. */
@@ -570,19 +576,25 @@ private fun RemotePicture(
 }
 
 @Composable
-private fun ToolbarButton(icon: ImageVector, label: String, enabled: Boolean = true, unread: Int = 0, onClick: () -> Unit) {
+private fun ToolbarButton(modifier: Modifier, icon: ImageVector, label: String, enabled: Boolean = true, unread: Int = 0, onClick: () -> Unit) {
     TextButton(
-        onClick = onClick, enabled = enabled, contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+        onClick = onClick, modifier = modifier, enabled = enabled, contentPadding = PaddingValues(horizontal = 1.dp, vertical = 6.dp),
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BadgedBox({
-                if (unread > 0) Badge(Modifier.semantics { contentDescription = "New messages: $unread" }) { Text("$unread") }
-            }) { Icon(icon, contentDescription = null) }
-            Text(label, style = MaterialTheme.typography.labelSmall)
+        // Every button has the same share of the bar, and no label may push the last one, End, off it.
+        LimitedText(1.2f) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                BadgedBox({
+                    if (unread > 0) Badge(Modifier.semantics { contentDescription = "New messages: $unread" }) { Text(few(unread)) }
+                }) { Icon(icon, contentDescription = null) }
+                Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
+
+/** For the small red mark, which has no room for a long number. */
+fun few(n: Int) = if (n > 99) "99+" else "$n"
 
 /** A long message would fill the screen; the chat has all of it. */
 private fun String.shortened() = if (length <= 200) this else take(200).trimEnd() + "…"

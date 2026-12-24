@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
@@ -30,11 +32,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import net.ultraremote.app.domain.model.CallState
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.ScreenSize
 import net.ultraremote.app.domain.model.SessionStatus
+
+/** Whether the menu is on its way out. */
+private val LocalClosing = compositionLocalOf<() -> Boolean> { { false } }
 
 private enum class Confirm { LOCK, RESTART }
 
@@ -63,8 +72,18 @@ fun SessionMenu(
     var sizing by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
 
-    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    /** Lets the menu slide away. Until it is gone, further taps on it do nothing. */
+    fun close() {
+        if (closing) return
+        closing = true
+        scope.launch { sheet.hide() }.invokeOnCompletion { onClose() }
+    }
+
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
+        CompositionLocalProvider(LocalClosing provides { closing }) { Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
             Text(status.hostName.ifBlank { "Session" }, style = MaterialTheme.typography.titleLarge)
             Text(
                 "${status.remoteWidth} × ${status.remoteHeight}",
@@ -92,7 +111,7 @@ fun SessionMenu(
                 Choices(
                     status.displays.indices.map { "${it + 1}" },
                     chosen = status.currentDisplay,
-                ) { vm.showDisplay(it); onClose() }
+                ) { vm.showDisplay(it); close() }
             }
 
             val changeable = status.sizes.size > 1
@@ -107,18 +126,18 @@ fun SessionMenu(
             ) { sizing = true }
 
             Heading("Buttons")
-            Choices(listOf("Floating", "Bar"), chosen = if (floating) 0 else 1) { onFloating(it == 0); onClose() }
+            Choices(listOf("Floating", "Bar"), chosen = if (floating) 0 else 1) { onFloating(it == 0); close() }
 
             Heading("Save to this phone")
-            Action(Icons.Filled.PhotoCamera, "Take a screenshot", enabled = status.videoShown) { onScreenshot(); onClose() }
+            Action(Icons.Filled.PhotoCamera, "Take a screenshot", enabled = status.videoShown) { onScreenshot(); close() }
             if (recording) {
-                Action(Icons.Filled.Stop, "Stop recording") { vm.stopRecording(); onClose() }
+                Action(Icons.Filled.Stop, "Stop recording") { vm.stopRecording(); close() }
             } else {
                 Action(
                     Icons.Filled.FiberManualRecord, "Record the screen",
                     note = if (status.recordingAllowed) "A video with sound, unless the sound is off" else "Switched off on the PC",
                     enabled = status.videoShown && status.recordingAllowed,
-                ) { onRecord(); onClose() }
+                ) { onRecord(); close() }
             }
 
             Heading("PC")
@@ -130,26 +149,26 @@ fun SessionMenu(
                     1 -> "1 new message"
                     else -> "$unread new messages"
                 },
-            ) { onChat(); onClose() }
+            ) { onChat(); close() }
             val inCall = status.call != CallState.NONE
             Action(
                 if (inCall) Icons.Filled.CallEnd else Icons.Filled.Call, if (inCall) "Hang up" else "Voice call",
                 note = if (inCall) null else noCall(status) ?: "Talk to the person at the PC. They have to accept.",
                 enabled = inCall || noCall(status) == null,
-            ) { if (inCall) vm.hangUp() else onCall(); onClose() }
+            ) { if (inCall) vm.hangUp() else onCall(); close() }
             Action(
                 Icons.Filled.Folder, "Files",
                 note = if (status.filesAllowed) "Send files to the PC or save its files here" else "Switched off on the PC",
                 enabled = status.filesAllowed,
-            ) { onFiles(); onClose() }
+            ) { onFiles(); close() }
             Action(
                 Icons.Filled.Terminal, "Command line",
                 note = if (status.commandLineSupported) "Type Windows commands without using the PC's screen" else "This PC can't open one from here",
                 enabled = status.commandLineSupported,
-            ) { onCommandLine(); onClose() }
+            ) { onCommandLine(); close() }
             Action(
                 Icons.Filled.KeyboardCommandKey, "Shortcuts", note = "Copy, paste, switch windows and more", enabled = control,
-            ) { onShortcuts(); onClose() }
+            ) { onShortcuts(); close() }
             Action(
                 Icons.Filled.VisibilityOff, if (status.privacyOn) "End the privacy screen" else "Privacy screen",
                 note = when {
@@ -159,7 +178,7 @@ fun SessionMenu(
                     else -> "Covers the PC's screen and blocks its own keyboard and mouse"
                 },
                 enabled = status.privacyOn || (status.privacySupported && status.privacyAllowed),
-            ) { vm.setPrivacy(!status.privacyOn); onClose() }
+            ) { vm.setPrivacy(!status.privacyOn); close() }
             Action(
                 Icons.Filled.BorderOuter, if (status.borderOn && status.borderAllowed) "Hide the glowing border" else "Show the glowing border",
                 note = when {
@@ -168,7 +187,7 @@ fun SessionMenu(
                     else -> "Around the PC's screen, while you are connected"
                 },
                 enabled = status.borderSupported && status.borderAllowed,
-            ) { onBorder(!status.borderOn); onClose() }
+            ) { onBorder(!status.borderOn); close() }
             Action(
                 Icons.Filled.Mouse, if (status.arrowOnPc && status.borderSupported) "Show the arrow only on this phone" else "Show the arrow on both sides",
                 note = when {
@@ -177,19 +196,19 @@ fun SessionMenu(
                     else -> "The PC's pointer becomes a blue arrow"
                 },
                 enabled = status.borderSupported,
-            ) { onArrow(!status.arrowOnPc); onClose() }
-            Action(Icons.Filled.Mouse, "Mouse speed", note = "Arrow, scrolling and its direction", enabled = control) { onMouseSpeed(); onClose() }
+            ) { onArrow(!status.arrowOnPc); close() }
+            Action(Icons.Filled.Mouse, "Mouse speed", note = "Arrow, scrolling and its direction", enabled = control) { onMouseSpeed(); close() }
             Action(
                 Icons.Filled.Speed, "Task Manager",
                 // It runs as administrator: in front, it would block every click from this phone.
                 note = if (status.signInScreenReachable) null else "Only works when Ultra Remote is installed on the PC",
                 enabled = control && status.signInScreenReachable,
-            ) { vm.taskManager(); onClose() }
+            ) { vm.taskManager(); close() }
             Action(
                 Icons.Filled.Keyboard, "Ctrl + Alt + Del",
                 note = if (status.signInScreenReachable) null else "Only works when Ultra Remote is installed on the PC",
                 enabled = control && status.signInScreenReachable,
-            ) { vm.ctrlAltDel(); onClose() }
+            ) { vm.ctrlAltDel(); close() }
             Action(Icons.Filled.Lock, "Lock the PC", enabled = control) { confirm = Confirm.LOCK }
             Action(
                 Icons.Filled.RestartAlt, "Restart the PC",
@@ -197,12 +216,12 @@ fun SessionMenu(
                 enabled = control && status.restartAllowed,
                 color = MaterialTheme.colorScheme.error,
             ) { confirm = Confirm.RESTART }
-        }
+        } }
     }
 
     if (sizing) ScreenSizeDialog(
         status.sizes, status.normalSize, ScreenSize(status.remoteWidth, status.remoteHeight),
-        onChoose = { vm.setScreenSize(it); onClose() }, onClose = { sizing = false },
+        onChoose = { vm.setScreenSize(it); close() }, onClose = { sizing = false },
     )
 
     confirm?.let { what ->
@@ -217,7 +236,7 @@ fun SessionMenu(
             confirmButton = {
                 TextButton(onClick = {
                     if (what == Confirm.LOCK) vm.lockPc() else vm.restartPc()
-                    onClose()
+                    close()
                 }) { Text(if (what == Confirm.LOCK) "Lock" else "Restart", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
@@ -242,11 +261,28 @@ private fun Heading(text: String) = Text(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Choices(labels: List<String>, chosen: Int, onChoose: (Int) -> Unit) {
+    val closing = LocalClosing.current
+    // Words don't fit side by side in large text or on a narrow phone.
+    val narrow = LocalDensity.current.fontScale > 1.15f || LocalConfiguration.current.screenWidthDp < 360
+    if (narrow && labels.any { it.length > 2 }) {
+        Column(Modifier.selectableGroup()) {
+            labels.forEachIndexed { i, label ->
+                Row(
+                    Modifier.fillMaxWidth().selectable(i == chosen, role = Role.RadioButton) { if (i != chosen && !closing()) onChoose(i) }.heightIn(min = 48.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(i == chosen, onClick = null)
+                    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
+                }
+            }
+        }
+        return
+    }
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         labels.forEachIndexed { i, label ->
             SegmentedButton(
                 selected = i == chosen,
-                onClick = { if (i != chosen) onChoose(i) },
+                onClick = { if (i != chosen && !closing()) onChoose(i) },
                 shape = SegmentedButtonDefaults.itemShape(i, labels.size),
             ) { Text(label) }
         }
@@ -262,8 +298,9 @@ private fun Action(
     color: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) {
+    val closing = LocalClosing.current
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick)
+        Modifier.fillMaxWidth().clickable(enabled = enabled) { if (!closing()) onClick() }
             .heightIn(min = 52.dp).padding(vertical = 6.dp).alpha(if (enabled) 1f else 0.5f),
         verticalAlignment = Alignment.CenterVertically,
     ) {

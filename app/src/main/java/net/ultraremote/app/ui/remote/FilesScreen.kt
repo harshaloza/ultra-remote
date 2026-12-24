@@ -38,6 +38,8 @@ import net.ultraremote.app.files.Transfer
 import net.ultraremote.app.files.TransferState
 import net.ultraremote.app.files.safeFileName
 import net.ultraremote.app.files.transferNews
+import net.ultraremote.app.ui.FileName
+import net.ultraremote.app.ui.twoLineBarHeight
 
 /** Older versions of Android would need a permission for all files. */
 private val SAVES_FOLDERS = Build.VERSION.SDK_INT >= 29
@@ -118,6 +120,7 @@ fun FilesContent(
         snackbarHost = { SnackbarHost(messages) },
         topBar = {
             TopAppBar(
+                expandedHeight = twoLineBarHeight(),
                 title = {
                     Column {
                         Text(
@@ -215,7 +218,7 @@ private fun FileRow(file: RemoteFile, drive: Boolean, enabled: Boolean, onOpen: 
                 tint = if (file.isFolder) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
-        headlineContent = { Text(file.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { FileName(file.name, maxLines = 2) },
         supportingContent = if (file.isFolder) null else {
             {
                 val date = if (file.modified <= 0) "" else " · " + DateUtils.formatDateTime(
@@ -230,6 +233,7 @@ private fun FileRow(file: RemoteFile, drive: Boolean, enabled: Boolean, onOpen: 
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TransferRow(t: Transfer, connected: Boolean, files: RemoteFiles) {
     val context = LocalContext.current
@@ -240,7 +244,7 @@ private fun TransferRow(t: Transfer, connected: Boolean, files: RemoteFiles) {
         leadingContent = {
             Icon(if (t.toPc) Icons.Filled.Upload else Icons.Filled.Download, if (t.toPc) "To the PC" else "To this phone")
         },
-        headlineContent = { Text(t.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { FileName(t.name, maxLines = 1) },
         supportingContent = {
             Column {
                 Text(
@@ -270,7 +274,7 @@ private fun TransferRow(t: Transfer, connected: Boolean, files: RemoteFiles) {
                 if (t.state == TransferState.STOPPED) {
                     TextButton(onClick = { files.resume(t.id) }, enabled = connected) { Text("Continue") }
                 }
-                if (t.state == TransferState.ASKING) Row {
+                if (t.state == TransferState.ASKING) FlowRow {
                     TextButton(onClick = { files.answer(t.id, true) }) { Text("Replace") }
                     TextButton(onClick = { files.answer(t.id, false) }) { Text(if (t.files > 0) "Keep the PC's files" else "Keep the PC's file") }
                 }

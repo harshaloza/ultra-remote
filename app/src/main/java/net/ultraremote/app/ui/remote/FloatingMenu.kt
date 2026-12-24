@@ -1,10 +1,11 @@
 package net.ultraremote.app.ui.remote
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateOffsetAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -33,16 +34,17 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -59,6 +61,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import net.ultraremote.app.R
+import net.ultraremote.app.ui.LimitedText
+import net.ultraremote.app.ui.theme.Motion
 import kotlin.math.roundToInt
 
 /**
@@ -88,18 +92,19 @@ fun FloatingMenu(items: List<MenuItem>, place: ButtonPlace, onPlace: (ButtonPlac
     var expanded by remember { mutableStateOf<Int?>(null) }
     /** What the finger is on. */
     var under by remember { mutableStateOf<Target?>(null) }
-    /** The middle of the button while it is dragged. */
-    var dragged by remember { mutableStateOf<Offset?>(null) }
+    var dragging by remember { mutableStateOf(false) }
+    var pressed by remember { mutableStateOf(false) }
     var touches by remember { mutableIntStateOf(0) }
     var idle by remember { mutableStateOf(false) }
-    LaunchedEffect(touches, open, dragged != null) {
+    LaunchedEffect(touches, open, dragging) {
         idle = false
-        if (!open && dragged == null) {
+        if (!open && !dragging) {
             delay(IDLE_MS)
             idle = true
         }
     }
-    val alpha by animateFloatAsState(if (idle) 0.4f else 1f, label = "floating button")
+    val alpha = animateFloatAsState(if (idle) 0.4f else 1f, label = "floating button")
+    val size = animateFloatAsState(if (pressed) 0.94f else 1f, tween(Motion.PRESS, easing = Motion.Out), label = "floating button press")
     val haptics = LocalHapticFeedback.current
 
     fun close() {
@@ -180,10 +185,17 @@ fun FloatingMenu(items: List<MenuItem>, place: ButtonPlace, onPlace: (ButtonPlac
             Wheel(wheel, items, expanded, under, labels = unit > density * 0.8f, onChoose = ::choose)
         }
 
-        val at = dragged ?: home
-        // Glides to its side when let go; while dragged it has to be right under the finger.
-        val glided by animateOffsetAsState(at, if (dragged != null) snap() else spring(stiffness = 700f), label = "floating button place")
-        val shown = dragged ?: glided
+        // The middle of the button as it is drawn. It changes with every movement of the finger, so only
+        // the placing may read it: read anywhere else, it would have the whole menu built again each time.
+        val drawn = remember { mutableStateOf(home) }
+        val speed = remember { mutableStateOf(Offset.Zero) }
+        // Glides to its side when let go, with the speed of the finger; while dragged it is right under it.
+        LaunchedEffect(home, dragging) {
+            if (dragging) return@LaunchedEffect
+            val from = speed.value
+            speed.value = Offset.Zero
+            animate(Offset.VectorConverter, drawn.value, home, from, spring(stiffness = 700f)) { p, _ -> if (!dragging) drawn.value = now.inside(p) }
+        }
         Box(
             // This part stays where it is during a drag. A finger's place is measured from it, and if it
             // moved along, every movement would be measured from another point and the button would jump.
@@ -201,58 +213,68 @@ fun FloatingMenu(items: List<MenuItem>, place: ButtonPlace, onPlace: (ButtonPlac
                         touches++
                         val corner = { now.home - Offset(now.half, now.half) }
                         var moved: Offset? = null
-                        val early = withTimeoutOrNull(HOLD_MS) {
-                            while (true) {
-                                val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                c.consume()
-                                if (!c.pressed) break
-                                if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                                    moved = c.position
-                                    break
-                                }
-                            }
-                            true
-                        } ?: false
-                        when {
-                            moved != null && !open -> {
-                                fun follow(p: Offset) {
-                                    val to = now.home + p - down.position
-                                    val edge = now.half
-                                    dragged = Offset(
-                                        to.x.coerceIn(edge, (now.area.width - edge).coerceAtLeast(edge)),
-                                        to.y.coerceIn(edge, (now.area.height - edge).coerceAtLeast(edge)),
-                                    )
-                                }
-                                try {
-                                    follow(moved!!)
-                                    while (true) {
-                                        val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                        c.consume()
-                                        follow(c.position)
-                                        if (!c.pressed) break
+                        val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+                        pressed = true
+                        try {
+                            val early = withTimeoutOrNull(HOLD_MS) {
+                                while (true) {
+                                    val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                    c.consume()
+                                    tracker.addPosition(c.uptimeMillis, c.position)
+                                    if (!c.pressed) break
+                                    if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                        moved = c.position
+                                        break
                                     }
-                                } finally {
-                                    dragged?.let { now.onPlace(ButtonPlace.near(it, now.area, now.room)) }
-                                    dragged = null
+                                }
+                                true
+                            } ?: false
+                            when {
+                                moved != null && !open -> {
+                                    val from = drawn.value
+                                    dragging = true
+                                    fun follow(p: Offset) {
+                                        drawn.value = now.inside(from + p - down.position)
+                                    }
+                                    try {
+                                        follow(moved!!)
+                                        while (true) {
+                                            val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                            c.consume()
+                                            tracker.addPosition(c.uptimeMillis, c.position)
+                                            follow(c.position)
+                                            if (!c.pressed) break
+                                        }
+                                    } finally {
+                                        // A flick carries it on, so it goes where it was thrown.
+                                        val v = tracker.calculateVelocity().let { Offset(it.x, it.y) }
+                                        speed.value = v
+                                        now.onPlace(ButtonPlace.near(drawn.value + v * FLICK_S, now.area, now.room))
+                                        dragging = false
+                                    }
+                                }
+                                early && moved == null -> if (open) close() else open = true
+                                else -> {
+                                    if (!open) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    open = true
+                                    pressed = false
+                                    slide(down.id, moved, corner)
                                 }
                             }
-                            early && moved == null -> if (open) close() else open = true
-                            else -> {
-                                if (!open) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                open = true
-                                slide(down.id, moved, corner)
-                            }
+                        } finally {
+                            pressed = false
                         }
                     }
                 },
         ) {
             Box(
-                Modifier.offset { (shown - home).round() }.size(BUTTON).testTag("floating button").alpha(alpha)
+                Modifier.offset { (drawn.value - home).round() }.size(BUTTON).testTag("floating button")
+                    .graphicsLayer { this.alpha = alpha.value; scaleX = size.value; scaleY = size.value }
                     .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 val unread = items.sumOf { it.unread }
-                BadgedBox({ if (unread > 0) Badge { Text("$unread") } }) {
+                BadgedBox({ if (unread > 0) Badge { LimitedText(LABEL_GROWTH) { Text(few(unread)) } } }) {
                     Icon(
                         painterResource(R.drawable.ic_session), contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp),
@@ -267,7 +289,12 @@ fun FloatingMenu(items: List<MenuItem>, place: ButtonPlace, onPlace: (ButtonPlac
 private class Current(
     val area: Size, val half: Float, val room: Float, val home: Offset,
     val wheel: MenuWheel, val items: List<MenuItem>, val onPlace: (ButtonPlace) -> Unit,
-)
+) {
+    /** [p] as the middle of the button, moved so that no part of it leaves the screen. */
+    fun inside(p: Offset) = Offset(
+        p.x.coerceIn(half, (area.width - half).coerceAtLeast(half)), p.y.coerceIn(half, (area.height - half).coerceAtLeast(half)),
+    )
+}
 
 @Composable
 private fun Wheel(wheel: MenuWheel, items: List<MenuItem>, expanded: Int?, under: Target?, labels: Boolean, onChoose: (Target) -> Unit) {
@@ -308,10 +335,10 @@ private fun Wheel(wheel: MenuWheel, items: List<MenuItem>, expanded: Int?, under
                 },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
-            BadgedBox({ if (item.unread > 0) Badge(Modifier.semantics { contentDescription = "New messages: ${item.unread}" }) { Text("${item.unread}") } }) {
+            BadgedBox({ if (item.unread > 0) Badge(Modifier.semantics { contentDescription = "New messages: ${item.unread}" }) { LimitedText(LABEL_GROWTH) { Text(few(item.unread)) } } }) {
                 Icon(item.icon, contentDescription = null, tint = tint)
             }
-            if (labels) Text(item.label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+            if (labels) LimitedText(LABEL_GROWTH) { Text(item.label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible) }
         }
     }
 }
@@ -339,4 +366,8 @@ private val LABEL_WIDTH = 60.dp
 private val LABEL_HEIGHT = 44.dp
 private const val STEPS = 24
 private const val HOLD_MS = 350L
+/** The slices can't grow with the text, so neither can their labels. */
+private const val LABEL_GROWTH = 1.1f
+/** How long a flick goes on, in seconds. */
+private const val FLICK_S = 0.15f
 private const val IDLE_MS = 4_000L

@@ -119,9 +119,16 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
         reload()
     }
 
-    fun forget(partnerId: String) {
-        store.remove(partnerId)
+    /** Removes the PC and its saved password at once. The result puts both back; the password stays locked all the time. */
+    fun forget(pc: RecentConnection): () -> Unit {
+        val sealed = vault.sealed(pc.partnerId)
+        store.remove(pc.partnerId)
         reload()
+        return {
+            store.restore(pc)
+            if (sealed != null) vault.put(pc.partnerId, sealed)
+            reload()
+        }
     }
 
     val canConnect: Boolean get() = _partnerId.value.isNotBlank()

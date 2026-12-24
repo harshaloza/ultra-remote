@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import net.ultraremote.app.ui.theme.mainButton
+import net.ultraremote.app.ui.twoLineBarHeight
 import net.ultraremote.app.input.KeyboardController
 import net.ultraremote.app.terminal.CommandLine
 import net.ultraremote.app.terminal.CommandLine.Phase
@@ -92,6 +93,7 @@ fun CommandLineScreen(
             // Sideways, the phone keyboard leaves room for only a few rows.
             if (!(landscape && imeVisible)) TopAppBar(
                 windowInsets = WindowInsets(0),
+                expandedHeight = twoLineBarHeight(),
                 title = {
                     Column {
                         Text(if (frozen != null) "Select text" else "Command line", maxLines = 1, overflow = TextOverflow.Ellipsis)

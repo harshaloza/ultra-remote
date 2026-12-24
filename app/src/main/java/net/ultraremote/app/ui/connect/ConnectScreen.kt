@@ -238,7 +238,14 @@ fun ConnectScreen(
                     onForgetPassword = { vm.forgetPassword(pc.partnerId) },
                     onFavourite = { vm.setFavourite(pc.partnerId, !pc.favourite) },
                     onRename = { vm.rename(pc.partnerId, it) },
-                    onRemove = { vm.forget(pc.partnerId) },
+                    onRemove = {
+                        val undo = vm.forget(pc)
+                        scope.launch {
+                            snackbar.currentSnackbarData?.dismiss()
+                            val name = pc.alias.ifBlank { groupedId(pc.partnerId) }
+                            if (snackbar.showSnackbar("Removed $name", "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) undo()
+                        }
+                    },
                     onWake = { vm.wake(pc) },
                     onWakeAddress = { vm.setWakeAddress(pc.partnerId, it) },
                     findWakeAddress = { vm.findWakeAddress(pc.partnerId) },

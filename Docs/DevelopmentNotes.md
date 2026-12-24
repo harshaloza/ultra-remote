@@ -513,3 +513,12 @@ Checked: tests, the simulated PC, and a pretend mouse and keyboard on the sessio
 
 - The app's palette (`ui/theme/Theme.kt`) takes the blue and the greys of the Windows program's `MyTheme`, for both dark and light. Text colours keep a contrast of at least 4.5 to 1. The pointer on the phone has the blue of the one on the PC.
 - The icon is blue (#0058CC with #A6D0FF and white) on both sides.
+
+## 3e. Movement and large text (after 0.5.0)
+
+- `ui/theme/Motion.kt` holds every duration and curve. Without it, the navigation library fades each screen for 0.7 s.
+- The floating button's place is read only where it is placed, so dragging it doesn't build the menu again. A flick is carried on for 0.15 s to choose the side.
+- Labels that can't grow (button bar, wheel) use `LimitedText`; the text of everything else follows the phone's setting.
+- `FileName` shortens a name in its middle; a screen reader still gets all of it.
+- Removing a PC deletes its saved password at once. Undo keeps only the locked form in memory while its message shows.
+- Checked with drawn screens at 1, 1.3 and 2 times the text size on a phone 320 dp wide.

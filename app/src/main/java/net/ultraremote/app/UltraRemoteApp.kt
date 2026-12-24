@@ -1,5 +1,8 @@
 package net.ultraremote.app
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavType
@@ -10,6 +13,7 @@ import androidx.navigation.navArgument
 import net.ultraremote.app.ui.connect.ConnectScreen
 import net.ultraremote.app.ui.remote.RemoteScreen
 import net.ultraremote.app.ui.settings.SettingsScreen
+import net.ultraremote.app.ui.theme.Motion
 import net.ultraremote.app.ui.theme.UltraRemoteTheme
 
 object Routes {
@@ -26,7 +30,11 @@ fun UltraRemoteApp(tapped: String? = null, onTappedDone: () -> Unit = {}) {
     LaunchedEffect(tapped) {
         if (tapped != null && nav.currentDestination?.route == Routes.SETTINGS) nav.popBackStack(Routes.CONNECT, inclusive = false)
     }
-    NavHost(navController = nav, startDestination = Routes.CONNECT) {
+    NavHost(
+        navController = nav, startDestination = Routes.CONNECT,
+        // Left alone, every screen would take 0.7 seconds to appear.
+        enterTransition = { fadeIn(tween(Motion.IN, easing = Motion.Out)) }, exitTransition = { fadeOut(tween(Motion.OUT, easing = Motion.Out)) },
+    ) {
         composable(Routes.CONNECT) {
             ConnectScreen(
                 onConnect = { partnerId -> nav.navigate(Routes.remote(partnerId)) },

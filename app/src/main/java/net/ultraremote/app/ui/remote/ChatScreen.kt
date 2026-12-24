@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import net.ultraremote.app.chat.Chat
 import net.ultraremote.app.chat.ChatLine
+import net.ultraremote.app.ui.twoLineBarHeight
 import java.util.Date
 
 /** Messages to and from whoever sits at the PC. */
@@ -48,6 +49,7 @@ fun ChatScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
+                expandedHeight = twoLineBarHeight(),
                 title = {
                     Column {
                         Text("Chat")
