@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Saved passwords stay on this phone. Their key can't leave it, so a copy would be useless anyway. -->
+<data-extraction-rules>
+    <cloud-backup><exclude domain="sharedpref" path="locked_passwords.xml" /></cloud-backup>
+    <device-transfer><exclude domain="sharedpref" path="locked_passwords.xml" /></device-transfer>
+</data-extraction-rules>

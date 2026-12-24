@@ -77,7 +77,7 @@ class ProtocolUnitTest {
 
     @Test fun typed_password_reaches_one_session_then_is_forgotten() {
         ConnectionManager.offerPassword("s3cret")
-        assertEquals("s3cret", ConnectionManager.takePassword())
-        assertEquals("", ConnectionManager.takePassword())
+        assertEquals("s3cret", ConnectionManager.takePassword().password)
+        assertEquals("", ConnectionManager.takePassword().password)
     }
 }

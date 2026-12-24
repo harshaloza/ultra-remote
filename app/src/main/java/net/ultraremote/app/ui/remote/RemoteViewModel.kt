@@ -24,6 +24,7 @@ import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
+import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.chat.ChatWatch
 import net.ultraremote.app.files.PhoneStorage
 import net.ultraremote.app.files.SaveTarget
@@ -175,9 +176,15 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         if (started) return // the screen can re-enter composition; connect only once
         started = true
         _sound.value = options.sound
-        val password = ConnectionManager.takePassword()
+        val offered = ConnectionManager.takePassword()
         viewModelScope.launch {
-            session.connect(Credentials(partnerId, password), options)
+            // Being asked for a two-factor code also means that the password was right.
+            val end = status.first { it.state in ANSWERED }
+            if (end.wrongPassword) offered.onVerdict(false)
+            else if (end.state == SessionState.CONNECTED || end.state == SessionState.CODE_NEEDED) offered.onVerdict(true)
+        }
+        viewModelScope.launch {
+            session.connect(Credentials(partnerId, offered.password), options)
         }
     }
 
@@ -196,6 +203,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         super.onCleared()
     }
 }
+
+private val ANSWERED = setOf(SessionState.CONNECTED, SessionState.CODE_NEEDED, SessionState.FAILED, SessionState.DISCONNECTED)
 
 fun recordingNews(end: RecordingEnd): Notice {
     val saved = when (end.files.size) {

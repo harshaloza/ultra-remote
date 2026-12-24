@@ -36,6 +36,8 @@ data class SessionStatus(
     val state: SessionState = SessionState.IDLE,
     val transport: TransportKind = TransportKind.NONE,
     val message: String = "",
+    /** The connection failed because the PC didn't accept the password. */
+    val wrongPassword: Boolean = false,
     /** The two-factor code was sent and the PC hasn't answered yet. */
     val checkingCode: Boolean = false,
     val remoteWidth: Int = 0,

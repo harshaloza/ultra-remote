@@ -21,14 +21,21 @@ object ConnectionManager {
     @Volatile
     var onMeteredNetwork: () -> Boolean = { false }
 
-    @Volatile
-    private var pendingPassword: String = ""
+    /** @param onVerdict called once if the PC says whether the password is right. */
+    class OfferedPassword(val password: String, val onVerdict: (right: Boolean) -> Unit)
 
-    /** Hand the typed password to the next session in memory only: never in a nav route or on disk. */
-    fun offerPassword(password: String) { pendingPassword = password }
+    private val nothing = OfferedPassword("") {}
+
+    @Volatile
+    private var pendingPassword = nothing
+
+    /** Hand the password to the next session in memory only: never in a nav route or on disk. */
+    fun offerPassword(password: String, onVerdict: (right: Boolean) -> Unit = {}) {
+        pendingPassword = OfferedPassword(password, onVerdict)
+    }
 
     /** Returns the offered password once, then forgets it. */
-    fun takePassword(): String = pendingPassword.also { pendingPassword = "" }
+    fun takePassword(): OfferedPassword = pendingPassword.also { pendingPassword = nothing }
 
     fun newSession(): SessionManager {
         val engine: ProtocolEngine = RustDeskProtocolEngine(rendezvousHost, serverKey, onMeteredNetwork)

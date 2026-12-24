@@ -12,14 +12,23 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.RecentConnectionsStore
 import net.ultraremote.app.domain.model.RecentConnection
+import net.ultraremote.app.lock.PasswordVault
 import net.ultraremote.app.wake.WakeOnLan
 
 class ConnectViewModel(app: Application) : AndroidViewModel(app) {
 
     private val store = RecentConnectionsStore(app)
     private val lan = WakeOnLan(app)
+    val vault = PasswordVault(app)
+
+    /** The PCs whose password is saved, and whether the phone's fingerprint can be used now. */
+    private val _locked = MutableStateFlow(vault.ids())
+    val locked: StateFlow<Set<String>> = _locked.asStateFlow()
+    private val _canLock = MutableStateFlow(vault.usable)
+    val canLock: StateFlow<Boolean> = _canLock.asStateFlow()
 
     private val _notices = Channel<String>(Channel.CONFLATED)
     val notices: Flow<String> = _notices.receiveAsFlow()
@@ -40,10 +49,39 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
 
     fun remember(partnerId: String) {
         store.remember(partnerId)
-        _recent.value = store.load()
+        reload()
     }
 
-    fun reload() { _recent.value = store.load() }
+    fun reload() {
+        val pcs = store.load()
+        _recent.value = pcs
+        vault.forgetAllBut(pcs.map { it.partnerId }.toSet())
+        _locked.value = vault.ids()
+        _canLock.value = vault.usable
+    }
+
+    fun tell(notice: String) { _notices.trySend(notice) }
+
+    /** Hands the password to the session about to open. @param toSave its locked form, kept only if the PC accepts it. */
+    fun offer(partnerId: String, password: String, toSave: String? = null, wasSaved: Boolean = false) {
+        ConnectionManager.offerPassword(password) { right ->
+            if (right && toSave != null) {
+                vault.put(partnerId, toSave)
+                tell("Password saved. Next time, tap the PC and use your fingerprint.")
+            } else if (!right && wasSaved) {
+                vault.forget(partnerId)
+                tell("The PC didn't accept the saved password, so it was removed. Type the new one.")
+            } else if (!right && toSave != null) {
+                tell("The password was wrong, so it was not saved.")
+            }
+            _locked.value = vault.ids()
+        }
+    }
+
+    fun forgetPassword(partnerId: String) {
+        vault.forget(partnerId)
+        reload()
+    }
 
     fun setFavourite(partnerId: String, on: Boolean) {
         store.setFavourite(partnerId, on)
@@ -75,7 +113,7 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
 
     fun forget(partnerId: String) {
         store.remove(partnerId)
-        _recent.value = store.load()
+        reload()
     }
 
     val canConnect: Boolean get() = _partnerId.value.isNotBlank()

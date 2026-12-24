@@ -299,7 +299,10 @@ class RustDeskProtocolEngine(
                 is RustDeskSession.Event.Said -> conversation.add(fromPc = true, ev.text)
                 is RustDeskSession.Event.Copied -> copied.trySend(ev.text)
                 is RustDeskSession.Event.Rejected ->
-                    _status.value = SessionStatus(SessionState.FAILED, message = "The PC refused the connection: ${ev.reason}")
+                    _status.value = SessionStatus(
+                        SessionState.FAILED, message = "The PC refused the connection: ${ev.reason}",
+                        wrongPassword = ev.reason == "Wrong Password", // LOGIN_MSG_PASSWORD_WRONG in src/client.rs
+                    )
                 is RustDeskSession.Event.Error ->
                     _status.value = SessionStatus(SessionState.FAILED, message = ev.reason)
             }

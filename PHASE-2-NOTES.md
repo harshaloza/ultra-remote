@@ -382,3 +382,13 @@ Checked: tests and previews. On the phone (Galaxy A55, 2026-12-24) the user repo
 - The floating button is the default, and the first choice under More > Buttons. Someone who chose the bar keeps it.
 
 Checked: tests, and previews of the arrow on six backgrounds with its tip marked. The user approved the design (2026-12-24); no session has run with it yet.
+
+## 2r. Connect with a fingerprint
+
+- "Save, locked with my fingerprint" appears under a typed password. After that, tapping the PC asks for the fingerprint and connects. The menu of the PC has "Forget password".
+- `lock/PasswordVault.kt`: AES-256-GCM with a key in the Android Keystore that needs a strong biometric for every single use, both to save and to read. Adding a fingerprint to the phone destroys the key, and the app then asks for the password again. Each password is tied to its PC's ID.
+- A password is kept only when the PC accepted it (being asked for a two-factor code counts), and removed when the PC answers "Wrong Password" to a saved one. Removing a PC from the list removes its password.
+- Left out of Android backups. Needs Android 11; on older phones, or without a fingerprint set up, nothing is shown.
+- Useful only with a permanent password on the PC, because a one-time password changes.
+
+Checked: tests of the locking with an ordinary key, and previews of the screens and of what is kept and removed. The real key and the fingerprint question can only be tried on the phone. Not checked live yet.

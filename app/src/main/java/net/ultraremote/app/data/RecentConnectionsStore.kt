@@ -5,7 +5,7 @@ import net.ultraremote.app.domain.model.RecentConnection
 
 /**
  * Minimal persistence for recent connections, backed by SharedPreferences.
- * No credentials are ever stored here — only the Partner ID, its name, whether it is a
+ * No credentials are ever stored here (see PasswordVault) — only the Partner ID, its name, whether it is a
  * favourite, and the network address that wakes it.
  */
 class RecentConnectionsStore(context: Context) {
