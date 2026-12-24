@@ -392,3 +392,11 @@ Checked: tests, and previews of the arrow on six backgrounds with its tip marked
 - Useful only with a permanent password on the PC, because a one-time password changes.
 
 Checked: tests of the locking with an ordinary key, and previews of the screens and of what is kept and removed. On the phone (Galaxy A55, 2026-12-24): a password was locked and unlocked with the fingerprint. It was a one-time password, so the PC refused it the second time, and the app removed it as intended. Not confirmed live: a login with a saved permanent password.
+
+## 2s. Windows shortcuts
+
+- Input > Shortcuts in the floating menu, or More > Shortcuts, opens a panel with 27 key combinations for editing, windows and the browser (`input/Shortcuts.kt`). It stays open and sits below the picture, or beside it when the phone is sideways.
+- The Windows key can now be held with another key (`ControlKey.Meta` as a modifier). RustDesk presses the held keys only for the key down and releases them right after, so the Start menu does not open.
+- Win+L is left out, because Windows ignores it from programs; Lock the PC does that.
+
+Checked: a test that every button sends exactly the keys written on it, and previews. Not checked live yet.

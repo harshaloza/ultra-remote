@@ -9,6 +9,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardCommandKey
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RestartAlt
@@ -41,6 +42,7 @@ fun SessionMenu(
     onFiles: () -> Unit,
     floating: Boolean = false,
     onFloating: (Boolean) -> Unit = {},
+    onShortcuts: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     var confirm by remember { mutableStateOf<Confirm?>(null) }
@@ -107,6 +109,9 @@ fun SessionMenu(
                 note = if (status.filesAllowed) "Send files to the PC or save its files here" else "Switched off in RustDesk on the PC",
                 enabled = status.filesAllowed,
             ) { onFiles(); onClose() }
+            Action(
+                Icons.Filled.KeyboardCommandKey, "Shortcuts", note = "Copy, paste, switch windows and more", enabled = control,
+            ) { onShortcuts(); onClose() }
             Action(
                 Icons.Filled.Speed, "Task Manager",
                 // It runs as administrator: in front, it would block every click from this phone.

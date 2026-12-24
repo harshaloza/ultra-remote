@@ -49,6 +49,7 @@ object InputMapper {
                     InputEvent.Modifier.CTRL -> ControlKey.Control
                     InputEvent.Modifier.ALT -> ControlKey.Alt
                     InputEvent.Modifier.SHIFT -> ControlKey.Shift
+                    InputEvent.Modifier.WIN -> ControlKey.Meta
                 }
             )
         }
@@ -70,6 +71,7 @@ object InputMapper {
         RemoteKey.UP -> ControlKey.UpArrow
         RemoteKey.DOWN -> ControlKey.DownArrow
         RemoteKey.RIGHT -> ControlKey.RightArrow
+        RemoteKey.F4 -> ControlKey.F4
         RemoteKey.F5 -> ControlKey.F5
         RemoteKey.F11 -> ControlKey.F11
         RemoteKey.CTRL_ALT_DEL -> ControlKey.CtrlAltDel

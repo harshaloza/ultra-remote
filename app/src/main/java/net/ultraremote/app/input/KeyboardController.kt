@@ -17,6 +17,12 @@ class KeyboardController(private val sink: (InputEvent) -> Unit) {
 
     fun key(key: RemoteKey) = sink(InputEvent.Key(key, takeHeld()))
 
+    /** Sends a whole combination, whatever is held on the key row. */
+    fun press(shortcut: InputEvent) {
+        takeHeld()
+        sink(shortcut)
+    }
+
     fun type(text: String) {
         var rest = text
         if (rest.isNotEmpty() && rest[0] != '\n' && _held.value.isNotEmpty()) {
