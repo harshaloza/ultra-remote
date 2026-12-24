@@ -34,6 +34,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_BORDER, true)
         set(value) = prefs.edit().putBoolean(KEY_BORDER, value).apply()
 
+    /** The PC's own pointer becomes our arrow during a session. Without it, only the phone shows an arrow of ours. */
+    var arrowOnPc: Boolean
+        get() = prefs.getBoolean(KEY_ARROW_ON_PC, true)
+        set(value) = prefs.edit().putBoolean(KEY_ARROW_ON_PC, value).apply()
+
     /** One floating button during a session, instead of the bar. */
     var floatingButton: Boolean
         get() = prefs.getBoolean(KEY_FLOATING, true)
@@ -58,6 +63,7 @@ class SettingsStore(context: Context) {
 
     private companion object {
         const val KEY_BORDER = "screen_border"
+        const val KEY_ARROW_ON_PC = "arrow_on_pc"
         const val KEY_ARROW = "arrow_speed"
         const val KEY_SCROLL = "scroll_speed"
         const val KEY_REVERSED = "scroll_reversed"

@@ -29,6 +29,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var sound by remember { mutableStateOf(store.sound) }
     var feel by remember { mutableStateOf(store.pointerFeel) }
     var border by remember { mutableStateOf(store.screenBorder) }
+    var arrowOnPc by remember { mutableStateOf(store.arrowOnPc) }
     var floating by remember { mutableStateOf(store.floatingButton) }
     val changed = host != ConnectionManager.rendezvousHost || key != ConnectionManager.serverKey
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -61,6 +62,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(16.dp))
                 Toggle("Glowing border on the PC", "Shows on the PC's screen while you are connected.", border) {
                     border = it; store.screenBorder = it
+                }
+                Spacer(Modifier.height(16.dp))
+                Toggle("Arrow on both sides", "The PC's pointer becomes a blue arrow, too. Off: only this phone shows our arrow.", arrowOnPc) {
+                    arrowOnPc = it; store.arrowOnPc = it
                 }
                 Spacer(Modifier.height(16.dp))
                 Toggle("Floating button", "One small button instead of the button bar. Tap it, or hold it and slide to a choice.", floating) {

@@ -79,6 +79,9 @@ interface ProtocolEngine {
     /** Glow around the PC's screen while we are connected. [SessionStatus.borderOn] follows at once. */
     fun setBorder(on: Boolean)
 
+    /** Our arrow as the PC's pointer, too. [SessionStatus.arrowOnPc] follows at once. */
+    fun setArrowOnPc(on: Boolean)
+
     /** Ring at the PC. [SessionStatus.call] follows. The app must be allowed to use the microphone. */
     fun call()
 

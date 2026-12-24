@@ -159,6 +159,12 @@ class RustDeskProtocolEngine(
         io.launch { session?.setBorder(options.border) }
     }
 
+    override fun setArrowOnPc(on: Boolean) {
+        options = options.copy(arrowOnPc = on)
+        _status.update { it.copy(arrowOnPc = on) }
+        io.launch { session?.setArrowOnPc(options.arrowOnPc) }
+    }
+
     @Volatile private var privacyWanted = false
     private val privacyWords = Channel<String>(Channel.BUFFERED)
     override val privacyNews = privacyWords.receiveAsFlow()
@@ -417,7 +423,7 @@ class RustDeskProtocolEngine(
                     _status.value = limits.copy(
                         state = SessionState.CONNECTED, transport = kind,
                         message = ev.host, privacySupported = ev.privacySupported, commandLineSupported = ev.commandLineSupported,
-                        borderSupported = ev.borderSupported, borderAllowed = ev.borderAllowed, borderOn = options.border, remoteWidth = ev.width, remoteHeight = ev.height,
+                        borderSupported = ev.borderSupported, borderAllowed = ev.borderAllowed, borderOn = options.border, arrowOnPc = options.arrowOnPc, remoteWidth = ev.width, remoteHeight = ev.height,
                         hostName = ev.host, signInScreenReachable = ev.signInScreenReachable,
                         quality = chosenQuality ?: if (slow) PictureQuality.FAST else PictureQuality.BALANCED,
                     )

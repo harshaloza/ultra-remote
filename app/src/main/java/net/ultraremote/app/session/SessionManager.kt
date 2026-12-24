@@ -44,6 +44,7 @@ class SessionManager(private val engine: ProtocolEngine) {
     fun setQuality(quality: PictureQuality) = engine.setQuality(quality)
     fun setPrivacy(on: Boolean) = engine.setPrivacy(on)
     fun setBorder(on: Boolean) = engine.setBorder(on)
+    fun setArrowOnPc(on: Boolean) = engine.setArrowOnPc(on)
     val privacyNews get() = engine.privacyNews
     fun call() = engine.call()
     fun hangUp() = engine.hangUp()

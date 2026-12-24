@@ -47,14 +47,6 @@ mod win32 {
         pub width: i32,
         pub height: i32,
     }
-    #[repr(C)]
-    pub struct IconInfo {
-        pub is_icon: i32,
-        pub hot_x: u32,
-        pub hot_y: u32,
-        pub mask: isize,
-        pub colour: isize,
-    }
     /// The arrow, the text bar, the link hand and the arrow with a wait sign. The others, such as those for
     /// changing a window's size, still tell something and stay.
     pub const POINTERS: [u32; 4] = [32512, 32513, 32649, 32650];
@@ -83,7 +75,9 @@ mod win32 {
             hwnd: isize, screen: isize, place: *const Point, size: *const Size, picture: isize, from: *const Point,
             key: u32, blend: *const u32, flags: u32,
         ) -> i32;
-        pub fn CreateIconIndirect(info: *const IconInfo) -> isize;
+        pub fn CreateIconFromResourceEx(
+            data: *const u8, size: u32, is_icon: i32, version: u32, width: i32, height: i32, flags: u32,
+        ) -> isize;
         /// Takes the pointer over and destroys it.
         pub fn SetSystemCursor(pointer: isize, id: u32) -> i32;
         pub fn SystemParametersInfoW(action: u32, value: u32, data: isize, flags: u32) -> i32;
@@ -103,7 +97,6 @@ mod win32 {
     #[link(name = "gdi32")]
     extern "system" {
         pub fn CreateDIBSection(dc: isize, info: *const BitmapInfo, usage: u32, bits: *mut *mut u8, section: isize, offset: u32) -> isize;
-        pub fn CreateBitmap(width: i32, height: i32, planes: u32, bits: u32, data: *const u8) -> isize;
         pub fn DeleteObject(object: isize) -> i32;
         pub fn CreateCompatibleDC(dc: isize) -> isize;
         pub fn DeleteDC(dc: isize) -> i32;
@@ -135,9 +128,9 @@ impl Pointer {
         self.blue = blue;
         if !blue {
             restore_pointer();
-        } else if let Some((image, tip)) = arrow_image(scale) {
+        } else if let Some((file, side)) = blinking_arrow(scale) {
             for id in win32::POINTERS {
-                if !set_pointer(&image, tip, id) {
+                if !set_pointer(&file, side, id) {
                     log::error!("Failed to set pointer {}: {}", id, Error::last_os_error());
                 }
             }
@@ -211,34 +204,62 @@ fn show_border(window: &Window, layout: &Layout, brightness: u8) -> Result<(), E
     }
 }
 
-fn set_pointer(image: &Pixmap, tip: u32, id: u32) -> bool {
-    // Windows wants blue first and colours that aren't multiplied by the opacity.
-    let colours: Vec<u8> = image
-        .pixels()
-        .iter()
-        .flat_map(|p| {
+/// The arrow with its glow going up and down like the border, as an animated pointer in the format of
+/// Windows' .ani files. Windows plays it by itself, also while nothing else happens.
+fn blinking_arrow(scale: f32) -> Option<(Vec<u8>, u32)> {
+    fn chunk(name: &[u8], data: &[u8]) -> Vec<u8> {
+        let mut c = [name, &(data.len() as u32).to_le_bytes(), data].concat();
+        c.resize(c.len() + c.len() % 2, 0);
+        c
+    }
+    fn numbers(n: &[u32]) -> Vec<u8> {
+        n.iter().flat_map(|n| n.to_le_bytes()).collect()
+    }
+    let (mut frames, mut rates, mut at, mut side) = (b"fram".to_vec(), vec![], Duration::ZERO, 0);
+    while at < PULSE {
+        let (level, left) = pulse(at);
+        let (image, tip) = arrow_image(scale, level)?;
+        side = image.width();
+        frames.extend(chunk(b"icon", &pointer_file(&image, tip)));
+        // In sixtieths of a second. From start to start, so that rounding doesn't add up.
+        let ticks = |t: Duration| (t.as_millis() as u32 * 60 + 500) / 1000;
+        rates.push(ticks(at + left) - ticks(at));
+        at += left;
+    }
+    let count = rates.len() as u32;
+    let head = numbers(&[36, count, count, 0, 0, 0, 0, 4, 1]);
+    let all = [&b"ACON"[..], &chunk(b"anih", &head), &chunk(b"rate", &numbers(&rates)), &chunk(b"LIST", &frames)];
+    Some((chunk(b"RIFF", &all.concat()), side))
+}
+
+/// [image] in the format of Windows' .cur files, from the bottom up.
+fn pointer_file(image: &Pixmap, tip: u32) -> Vec<u8> {
+    let (w, h) = (image.width(), image.height());
+    let mut data = vec![];
+    for n in [40, w, h * 2, 1 | 32 << 16, 0, 0, 0, 0, 0, 0] {
+        data.extend(u32::to_le_bytes(n));
+    }
+    for row in image.pixels().chunks(w as usize).rev() {
+        // Windows wants blue first and colours that aren't multiplied by the opacity.
+        data.extend(row.iter().flat_map(|p| {
             let c = p.demultiply();
             [c.blue(), c.green(), c.red(), c.alpha()]
-        })
-        .collect();
-    let (w, h) = (image.width() as i32, image.height() as i32);
+        }));
+    }
     // The older black and white part. With opacity in the colours it isn't used, but it has to be there.
-    let mask = vec![0xffu8; ((w + 15) / 16 * 2 * h) as usize];
-    let Some((colour, bits)) = new_bitmap(w, h) else {
-        return false;
-    };
+    data.resize(data.len() + ((w + 31) / 32 * 4 * h) as usize, 0xff);
+    let mut file = vec![0, 0, 2, 0, 1, 0, w as u8, h as u8, 0, 0, tip as u8, 0, tip as u8, 0];
+    file.extend((data.len() as u32).to_le_bytes());
+    file.extend(22u32.to_le_bytes());
+    file.extend(data);
+    file
+}
+
+fn set_pointer(file: &[u8], side: u32, id: u32) -> bool {
     unsafe {
-        std::ptr::copy_nonoverlapping(colours.as_ptr(), bits as *mut u8, colours.len());
-        let info = win32::IconInfo {
-            is_icon: 0,
-            hot_x: tip,
-            hot_y: tip,
-            mask: win32::CreateBitmap(w, h, 1, 1, mask.as_ptr()),
-            colour,
-        };
-        let pointer = win32::CreateIconIndirect(&info);
-        win32::DeleteObject(info.mask);
-        win32::DeleteObject(info.colour);
+        let pointer = win32::CreateIconFromResourceEx(
+            file.as_ptr(), file.len() as u32, 0, 0x0003_0000, side as i32, side as i32, 0,
+        );
         pointer != 0 && win32::SetSystemCursor(pointer, id) != 0
     }
 }
@@ -373,20 +394,23 @@ fn paint((r, g, b): (u8, u8, u8), opacity: u8) -> Paint<'static> {
     paint
 }
 
-/// The glowing arrow, and how far its tip is from the left and the top.
-fn arrow_image(scale: f32) -> Option<(Pixmap, u32)> {
-    let size = 1.6 * scale;
+/// The arrow, glowing as much as [brightness], and how far its tip is from the left and the top.
+fn arrow_image(scale: f32, brightness: u8) -> Option<(Pixmap, u32)> {
+    let size = 1.1 * scale;
     let tip = (8.0 * size).ceil();
     let side = (tip * 2.0 + 20.0 * size).ceil() as u32;
     let mut image = Pixmap::new(side, side)?;
     let path = arrow(tip, tip, size)?;
+    // More of a change than the border has, or it wouldn't be seen on something this small.
+    let share = (brightness - DIM) as f32 / (255 - DIM) as f32;
+    let glow = |opacity: u8| (opacity as f32 * (0.15 + 0.85 * share)) as u8;
     let mut line = Stroke {
         line_join: LineJoin::Round,
         ..Default::default()
     };
-    for (wide, opacity) in [(15.0, 14), (12.0, 18), (9.0, 26), (6.5, 40), (4.0, 80)] {
+    for (wide, opacity) in [(15.0, 18), (12.0, 26), (9.0, 38), (6.5, 60), (4.0, 110)] {
         line.width = wide * size;
-        image.stroke_path(&path, &paint(BLUE, opacity), &line, Transform::identity(), None);
+        image.stroke_path(&path, &paint(BLUE, glow(opacity)), &line, Transform::identity(), None);
     }
     image.fill_path(&path, &paint(BLUE, 255), FillRule::Winding, Transform::identity(), None);
     line.width = 1.3 * size;

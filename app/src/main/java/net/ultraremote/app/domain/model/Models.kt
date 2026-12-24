@@ -66,6 +66,8 @@ data class SessionStatus(
     val borderSupported: Boolean = false,
     val borderAllowed: Boolean = false,
     val borderOn: Boolean = false,
+    /** Our arrow shows on both sides, not only here. Needs [borderSupported], too. */
+    val arrowOnPc: Boolean = false,
     val call: CallState = CallState.NONE,
     /** When talking began, on the clock that counts since the phone started. */
     val callSince: Long? = null,
@@ -97,6 +99,8 @@ data class SessionOptions(
     val shareClipboard: Boolean = false,
     /** Glow around the PC's screen. */
     val border: Boolean = true,
+    /** Our arrow as the PC's own pointer, too. */
+    val arrowOnPc: Boolean = true,
 )
 
 /** Credentials entered on the connect screen. */

@@ -257,6 +257,12 @@ class RustDeskSession(
         if (loggedIn) runCatching { send(misc { setOption(OptionMessage.newBuilder().setScreenBorder(bool(on))) }) }
     }
 
+    /** Only for our own Windows program: others would also show their arrow in the picture we get. */
+    fun setArrowOnPc(on: Boolean) {
+        if (ourProgram) runCatching { send(misc { setOption(OptionMessage.newBuilder().setShowMyCursor(bool(on))) }) }
+    }
+
+    @Volatile private var ourProgram = false
     @Volatile private var privacyKey: String? = null
 
     fun setPrivacy(on: Boolean) {
@@ -355,10 +361,8 @@ class RustDeskSession(
                         borderAllowed = "$BORDER:true" in answer.pc.platformAdditions,
                     )
                 )
-                // Only our own Windows program: others would also show their arrow in the picture we get.
-                if (BORDER in answer.pc.platformAdditions) {
-                    send(misc { setOption(OptionMessage.newBuilder().setShowMyCursor(OptionMessage.BoolOption.Yes)) })
-                }
+                ourProgram = BORDER in answer.pc.platformAdditions
+                if (options.arrowOnPc) setArrowOnPc(true)
                 onEvent(Event.Displays(displaysOf(answer.pc)))
                 if (d != null) onEvent(
                     Event.DisplayShown(displays.indexOf(d), d.width, d.height, sizesOf(answer.pc.resolutions), sizeOf(d.originalResolution))

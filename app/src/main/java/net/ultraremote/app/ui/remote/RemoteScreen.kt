@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.KeyboardCommandKey
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Monitor
 import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Speed
@@ -140,7 +141,7 @@ fun RemoteScreen(
 
     LaunchedEffect(partnerId) {
         // Sound would compete with the picture for a slow link, so on mobile data it waits to be asked for.
-        vm.connect(partnerId, SessionOptions(settings.sound && !ConnectionManager.onMeteredNetwork(), share, settings.screenBorder))
+        vm.connect(partnerId, SessionOptions(settings.sound && !ConnectionManager.onMeteredNetwork(), share, settings.screenBorder, settings.arrowOnPc))
     }
     if (share) SharedClipboard(
         connected, vm.copiedOnPc, vm::sendCopied,
@@ -209,6 +210,7 @@ fun RemoteScreen(
     val open = { which: Panel -> keyboardOpen = false; panel = which }
     var feel by remember { mutableStateOf(settings.pointerFeel) }
     val useFloating = { on: Boolean -> floating = on; settings.floatingButton = on }
+    val useArrow = { on: Boolean -> vm.setArrowOnPc(on); settings.arrowOnPc = on }
     val useBorder = { on: Boolean -> vm.setBorder(on); settings.screenBorder = on }
     PhysicalKeys(
         on = connected && status.controlAllowed && !filesOpen && !chatOpen && !commandsOpen, vm.physicalKeyboard, vm.mouse,
@@ -226,6 +228,7 @@ fun RemoteScreen(
         onCall = call,
         onCommandLine = openCommands,
         onBorder = useBorder,
+        onArrow = useArrow,
         onClose = { menuOpen = false },
     )
     val messages = remember { SnackbarHostState() }
@@ -375,7 +378,8 @@ fun RemoteScreen(
                         MenuItem("Shortcuts", Icons.Filled.KeyboardCommandKey, on = shown == Panel.SHORTCUTS) { open(Panel.SHORTCUTS) },
                         MenuItem("Speed", Icons.Filled.Speed, on = shown == Panel.MOUSE_SPEED) { open(Panel.MOUSE_SPEED) },
                         MenuItem("Command", Icons.Filled.Terminal, status.commandLineSupported, onClick = openCommands),
-                    ),
+                    ) + if (!status.borderSupported) emptyList()
+                    else listOf(MenuItem("PC arrow", Icons.Filled.NearMe, on = status.arrowOnPc) { useArrow(!status.arrowOnPc) }),
                 ),
                 MenuItem("Keys", Icons.Filled.Keyboard, control, on = keyRow) { keyboardOpen = !keyboardOpen },
                 MenuItem("Files", Icons.Filled.Folder, connected && status.filesAllowed, onClick = openFiles),

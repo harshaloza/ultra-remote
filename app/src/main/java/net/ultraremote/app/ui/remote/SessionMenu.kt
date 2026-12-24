@@ -57,6 +57,7 @@ fun SessionMenu(
     onCall: () -> Unit = {},
     onCommandLine: () -> Unit = {},
     onBorder: (Boolean) -> Unit = {},
+    onArrow: (Boolean) -> Unit = {},
     onClose: () -> Unit,
 ) {
     var sizing by remember { mutableStateOf(false) }
@@ -168,6 +169,15 @@ fun SessionMenu(
                 },
                 enabled = status.borderSupported && status.borderAllowed,
             ) { onBorder(!status.borderOn); onClose() }
+            Action(
+                Icons.Filled.Mouse, if (status.arrowOnPc && status.borderSupported) "Show the arrow only on this phone" else "Show the arrow on both sides",
+                note = when {
+                    !status.borderSupported -> "Needs the newest Ultra Remote on the PC"
+                    status.arrowOnPc -> "The PC gets its usual pointer back"
+                    else -> "The PC's pointer becomes a blue arrow"
+                },
+                enabled = status.borderSupported,
+            ) { onArrow(!status.arrowOnPc); onClose() }
             Action(Icons.Filled.Mouse, "Mouse speed", note = "Arrow, scrolling and its direction", enabled = control) { onMouseSpeed(); onClose() }
             Action(
                 Icons.Filled.Speed, "Task Manager",

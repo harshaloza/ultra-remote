@@ -81,6 +81,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setBorder(on: Boolean) = session.setBorder(on)
+    fun setArrowOnPc(on: Boolean) = session.setArrowOnPc(on)
 
     private var covering: Job? = null
 
