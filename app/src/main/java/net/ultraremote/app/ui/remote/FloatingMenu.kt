@@ -2,17 +2,19 @@ package net.ultraremote.app.ui.remote
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.systemGestureExclusion
@@ -34,73 +36,59 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import net.ultraremote.app.R
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+/**
+ * @param on it is the one in use now.
+ * @param children the choices in its second ring. It then does nothing itself.
+ */
 class MenuItem(
     val label: String,
     val icon: ImageVector,
     val enabled: Boolean = true,
+    val on: Boolean = false,
     val unread: Int = 0,
     val ends: Boolean = false,
-    val onClick: () -> Unit,
+    val children: List<MenuItem> = emptyList(),
+    val onClick: () -> Unit = {},
 )
 
-/** Where the button rests: at the left or right side, and how far down (0 is the top, 1 the bottom). */
-data class ButtonPlace(val right: Boolean, val down: Float) {
-    fun on(area: Size, button: Float, margin: Float) = Offset(
-        if (right) area.width - button - margin else margin,
-        margin + down * (area.height - button - 2 * margin).coerceAtLeast(0f),
-    )
-
-    companion object {
-        /** The nearest place to rest for a button let go with its corner at [at]. */
-        fun near(at: Offset, area: Size, button: Float, margin: Float) = ButtonPlace(
-            right = at.x + button / 2 > area.width / 2,
-            down = ((at.y - margin) / (area.height - button - 2 * margin).coerceAtLeast(1f)).coerceIn(0f, 1f),
-        )
-    }
-}
-
-/** The places of the menu's rows: beside the button, all on screen, and in more columns when it is low. */
-fun menuRows(count: Int, area: Size, button: Rect, row: Size): List<Rect> {
-    val perColumn = (area.height / row.height).toInt().coerceIn(1, count)
-    val columns = ceil(count / perColumn.toFloat()).toInt()
-    val used = ceil(count / columns.toFloat()).toInt()
-    val width = columns * row.width
-    val beside = if (button.center.x > area.width / 2) button.left - width else button.right
-    val left = beside.coerceIn(0f, (area.width - width).coerceAtLeast(0f))
-    val top = (button.center.y - used * row.height / 2).coerceIn(0f, (area.height - used * row.height).coerceAtLeast(0f))
-    return List(count) { Rect(Offset(left + it / used * row.width, top + it % used * row.height), row) }
-}
-
 /**
- * One round button in place of the button bar. A tap opens the menu. Holding opens it too, and then
- * sliding to a row and letting go chooses it. Dragging it right away moves the button.
+ * One round button in place of the button bar, with a half circle of choices around it. Holding it
+ * opens them; sliding to one and letting go chooses it. After a tap they stay open. Dragging the
+ * button right away moves it.
  */
 @Composable
 fun FloatingMenu(items: List<MenuItem>, place: ButtonPlace, onPlace: (ButtonPlace) -> Unit, modifier: Modifier = Modifier) {
     var open by remember { mutableStateOf(false) }
-    /** The row under the finger that is holding. */
-    var under by remember { mutableStateOf<Int?>(null) }
-    /** The button's corner while it is dragged. */
+    /** The choice whose second ring shows. */
+    var expanded by remember { mutableStateOf<Int?>(null) }
+    /** What the finger is on. */
+    var under by remember { mutableStateOf<Target?>(null) }
+    /** The middle of the button while it is dragged. */
     var dragged by remember { mutableStateOf<Offset?>(null) }
     var touches by remember { mutableIntStateOf(0) }
     var idle by remember { mutableStateOf(false) }
@@ -113,157 +101,238 @@ fun FloatingMenu(items: List<MenuItem>, place: ButtonPlace, onPlace: (ButtonPlac
     }
     val alpha by animateFloatAsState(if (idle) 0.4f else 1f, label = "floating button")
     val haptics = LocalHapticFeedback.current
-    BackHandler(open) { open = false }
+
+    fun close() {
+        open = false
+        expanded = null
+        under = null
+    }
+    BackHandler(open) { close() }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val area = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-        val density = LocalDensity.current
-        val button = with(density) { BUTTON.toPx() }
-        val margin = with(density) { MARGIN.toPx() }
-        val at = dragged ?: place.on(area, button, margin)
-        val rows = with(density) { menuRows(items.size, area, Rect(at, Size(button, button)).inflate(margin), Size(ROW_WIDTH.toPx(), ROW_HEIGHT.toPx())) }
+        val density = LocalDensity.current.density
+        val unit = density * MenuWheel.scale(area.height, density)
+        val half = BUTTON.value / 2 * density
+        val room = minOf((MenuWheel.OUTER + 4) * unit, area.height / 2)
+        val home = place.middle(area, half + MARGIN.value * density, room)
+        val wheel = MenuWheel(home, place.right, area, unit, items.map { it.children.size })
+        val now by rememberUpdatedState(Current(area, half, room, home, wheel, items, onPlace))
 
-        if (open) {
-            // A tap beside the menu closes it, and doesn't reach the PC.
-            Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { open = false } })
-            items.forEachIndexed { i, item ->
-                MenuRow(item, i == under, Modifier.offset { rows[i].topLeft.round() }) {
-                    open = false
-                    item.onClick()
+        fun item(t: Target?): MenuItem? = t?.let { now.items.getOrNull(it.item) }?.let { if (t.child == null) it else it.children.getOrNull(t.child) }
+
+        fun choose(t: Target?) {
+            val chosen = item(t)?.takeIf { it.enabled }
+            when {
+                chosen == null -> close()
+                chosen.children.isNotEmpty() -> { // let go on it: its choices stay for a second touch
+                    under = null
+                    expanded = t?.item
+                }
+                else -> {
+                    close()
+                    chosen.onClick()
                 }
             }
         }
 
-        val now by rememberUpdatedState(Current(area, button, margin, at, rows, items, onPlace))
+        /** Follows the finger over the wheel. [corner] is where the touched part of the screen starts. */
+        suspend fun AwaitPointerEventScope.slide(finger: PointerId, first: Offset?, corner: () -> Offset) {
+            fun move(p: Offset) {
+                val t = now.wheel.at(p, expanded).takeIf { item(it)?.enabled == true }
+                if (t == under) return
+                under = t
+                if (t != null) {
+                    if (t.child == null) expanded = t.item.takeIf { now.items[it].children.isNotEmpty() }
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+            }
+            var done = false
+            try {
+                first?.let { move(corner() + it) }
+                while (true) {
+                    val c = awaitPointerEvent().changes.firstOrNull { it.id == finger } ?: break
+                    c.consume()
+                    move(corner() + c.position)
+                    if (!c.pressed) {
+                        done = true
+                        break
+                    }
+                }
+            } finally {
+                if (done) choose(under) else close()
+            }
+        }
+
+        if (open) {
+            Box(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        slide(down.id, down.position) { Offset.Zero }
+                    }
+                }
+            )
+            Wheel(wheel, items, expanded, under, labels = unit > density * 0.8f, onChoose = ::choose)
+        }
+
+        val at = dragged ?: home
+        // Glides to its side when let go; while dragged it has to be right under the finger.
+        val glided by animateOffsetAsState(at, if (dragged != null) snap() else spring(stiffness = 700f), label = "floating button place")
+        val shown = dragged ?: glided
         Box(
-            Modifier.offset { at.round() }.size(BUTTON).alpha(alpha)
+            // This part stays where it is during a drag. A finger's place is measured from it, and if it
+            // moved along, every movement would be measured from another point and the button would jump.
+            Modifier.offset { (home - Offset(half, half)).round() }.size(BUTTON)
                 .systemGestureExclusion() // sliding inwards from here must not be Android's Back
-                .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .semantics(mergeDescendants = true) {
                     contentDescription = if (open) "Close the menu" else "Open the menu"
                     role = Role.Button
-                    onClick { open = !open; true }
+                    onClick { if (open) close() else open = true; true }
                 }
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
                         touches++
-                        var moved = false
-                        val lifted = withTimeoutOrNull(HOLD_MS) {
+                        val corner = { now.run { home - Offset(half, half) } }
+                        var moved: Offset? = null
+                        val early = withTimeoutOrNull(HOLD_MS) {
                             while (true) {
                                 val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                                 c.consume()
                                 if (!c.pressed) break
                                 if ((c.position - down.position).getDistance() > viewConfiguration.touchSlop) {
-                                    moved = true
+                                    moved = c.position
                                     break
                                 }
                             }
                             true
                         } ?: false
                         when {
-                            moved && !open -> {
-                                dragged = now.at
+                            moved != null && !open -> {
+                                fun follow(p: Offset) = now.run {
+                                    val to = home + p - down.position
+                                    dragged = Offset(
+                                        to.x.coerceIn(half, (area.width - half).coerceAtLeast(half)),
+                                        to.y.coerceIn(half, (area.height - half).coerceAtLeast(half)),
+                                    )
+                                }
                                 try {
+                                    follow(moved!!)
                                     while (true) {
                                         val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                                         c.consume()
+                                        follow(c.position)
                                         if (!c.pressed) break
-                                        // The button moves along, so this is what it still lags behind the finger.
-                                        dragged = now.run {
-                                            val to = at + c.position - down.position
-                                            Offset(
-                                                to.x.coerceIn(0f, (area.width - button).coerceAtLeast(0f)),
-                                                to.y.coerceIn(0f, (area.height - button).coerceAtLeast(0f)),
-                                            )
-                                        }
                                     }
                                 } finally {
-                                    dragged?.let { d -> now.run { onPlace(ButtonPlace.near(d, area, button, margin)) } }
+                                    dragged?.let { d -> now.run { onPlace(ButtonPlace.near(d, area, room)) } }
                                     dragged = null
                                 }
                             }
-                            lifted -> open = !open && !moved
+                            early && moved == null -> if (open) close() else open = true
                             else -> {
+                                if (!open) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 open = true
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                var chosen: MenuItem? = null
-                                try {
-                                    while (true) {
-                                        val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                        c.consume()
-                                        val row = now.rows.indexOfFirst { it.contains(now.at + c.position) }
-                                            .takeIf { now.items.getOrNull(it)?.enabled == true }
-                                        if (!c.pressed) {
-                                            chosen = row?.let { now.items[it] }
-                                            break
-                                        }
-                                        if (row != under) {
-                                            under = row
-                                            if (row != null) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
-                                    }
-                                } finally {
-                                    under = null
-                                    open = false
-                                }
-                                chosen?.onClick?.invoke()
+                                slide(down.id, moved, corner)
                             }
                         }
                     }
                 },
-            contentAlignment = Alignment.Center,
         ) {
-            val unread = items.sumOf { it.unread }
-            BadgedBox({ if (unread > 0) Badge { Text("$unread") } }) {
-                Icon(
-                    painterResource(R.drawable.ic_session), contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp),
-                )
+            Box(
+                Modifier.offset { (shown - home).round() }.size(BUTTON).testTag("floating button").alpha(alpha)
+                    .clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                val unread = items.sumOf { it.unread }
+                BadgedBox({ if (unread > 0) Badge { Text("$unread") } }) {
+                    Icon(
+                        painterResource(R.drawable.ic_session), contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp),
+                    )
+                }
             }
         }
     }
 }
 
-/** What the gesture needs of the newest layout while it goes on. */
+/** What a gesture needs of the newest layout while it goes on. */
 private class Current(
-    val area: Size, val button: Float, val margin: Float, val at: Offset,
-    val rows: List<Rect>, val items: List<MenuItem>, val onPlace: (ButtonPlace) -> Unit,
+    val area: Size, val half: Float, val room: Float, val home: Offset,
+    val wheel: MenuWheel, val items: List<MenuItem>, val onPlace: (ButtonPlace) -> Unit,
 )
 
 @Composable
-private fun MenuRow(item: MenuItem, chosen: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun Wheel(wheel: MenuWheel, items: List<MenuItem>, expanded: Int?, under: Target?, labels: Boolean, onChoose: (Target) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val content = when {
-        chosen && item.ends -> colors.onErrorContainer
-        chosen -> colors.onPrimaryContainer
-        item.ends -> colors.error
-        else -> colors.onSurface
-    }
-    val back = when {
-        !chosen -> colors.surfaceContainerHigh
-        item.ends -> colors.errorContainer
-        else -> colors.primaryContainer
-    }
-    Row(
-        modifier.size(ROW_WIDTH, ROW_HEIGHT).padding(2.dp).clip(MaterialTheme.shapes.medium).background(back)
-            .clickable(enabled = item.enabled, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val tint = if (item.enabled) content else content.copy(alpha = 0.4f)
-        BadgedBox({ if (item.unread > 0) Badge(Modifier.semantics { contentDescription = "New messages: ${item.unread}" }) { Text("${item.unread}") } }) {
-            Icon(item.icon, contentDescription = null, tint = tint)
+    val all = items.indices.map { Triple(Target(it), wheel.first[it], items[it]) } +
+        (expanded?.let { e -> wheel.second(e).mapIndexed { i, s -> Triple(Target(e, i), s, items[e].children[i]) } }.orEmpty())
+
+    fun lit(t: Target) = t == under || (t.child == null && t.item == expanded)
+    Canvas(Modifier.fillMaxSize()) {
+        val gap = 1.dp.toPx()
+        for ((target, slice, item) in all) {
+            val back = when {
+                lit(target) && item.ends -> colors.error
+                lit(target) -> colors.primary
+                item.ends -> colors.errorContainer
+                item.on -> colors.primaryContainer
+                else -> colors.surfaceContainerHigh
+            }
+            drawPath(wheel.path(slice, gap), back)
         }
-        Text(item.label, style = MaterialTheme.typography.bodyLarge, color = tint, maxLines = 1, modifier = Modifier.padding(start = 14.dp))
     }
+    for ((target, slice, item) in all) {
+        val tint = when {
+            lit(target) && item.ends -> colors.onError
+            lit(target) -> colors.onPrimary
+            item.ends -> colors.onErrorContainer
+            item.on -> colors.onPrimaryContainer
+            else -> colors.onSurface
+        }.copy(alpha = if (item.enabled) 1f else 0.38f)
+        Column(
+            Modifier.offset { (wheel.center(slice) - Offset(LABEL_WIDTH.toPx() / 2, LABEL_HEIGHT.toPx() / 2)).round() }
+                .size(LABEL_WIDTH, LABEL_HEIGHT)
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    if (!labels) contentDescription = item.label
+                    if (item.on) selected = true
+                    if (item.enabled) onClick { onChoose(target); true } else disabled()
+                },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+        ) {
+            BadgedBox({ if (item.unread > 0) Badge(Modifier.semantics { contentDescription = "New messages: ${item.unread}" }) { Text("${item.unread}") } }) {
+                Icon(item.icon, contentDescription = null, tint = tint)
+            }
+            if (labels) Text(item.label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+        }
+    }
+}
+
+/** The outline of a slice, with a narrow [gap] to the next one. */
+private fun MenuWheel.path(s: Slice, gap: Float) = Path().apply {
+    fun along(radius: Float, forward: Boolean) {
+        val spare = gap / 2 / radius * 57.3f
+        for (i in 0..STEPS) {
+            val part = (if (forward) i else STEPS - i) / STEPS.toFloat()
+            val p = point(s.from + spare + (s.sweep - 2 * spare) * part, radius)
+            if (isEmpty) moveTo(p.x, p.y) else lineTo(p.x, p.y)
+        }
+    }
+    along(s.inner + gap / 2, true)
+    along(s.outer - gap / 2, false)
+    close()
 }
 
 private fun Offset.round() = IntOffset(x.roundToInt(), y.roundToInt())
 
 private val BUTTON = 56.dp
 private val MARGIN = 8.dp
-private val ROW_WIDTH = 184.dp
-private val ROW_HEIGHT = 50.dp
+private val LABEL_WIDTH = 60.dp
+private val LABEL_HEIGHT = 44.dp
+private const val STEPS = 24
 private const val HOLD_MS = 250L
 private const val IDLE_MS = 4_000L

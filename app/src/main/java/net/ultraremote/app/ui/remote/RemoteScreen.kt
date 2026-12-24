@@ -31,7 +31,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Balance
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Monitor
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.ViewStream
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -85,6 +93,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.SettingsStore
+import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
@@ -163,14 +172,17 @@ fun RemoteScreen(
     val placeForRecording = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("video/webm")) {
         if (it != null) vm.startRecording(it)
     }
+    val takeScreenshot = { vm.screenshot(placeForScreenshot::launch) }
+    val record = { if (Build.VERSION.SDK_INT >= 29) vm.startRecording() else placeForRecording.launch(vm.recordingName()) }
+    val useFloating = { on: Boolean -> floating = on; settings.floatingButton = on }
     if (menuOpen && connected) SessionMenu(
         status, vm, recording.active, unread,
-        onScreenshot = { vm.screenshot(placeForScreenshot::launch) },
-        onRecord = { if (Build.VERSION.SDK_INT >= 29) vm.startRecording() else placeForRecording.launch(vm.recordingName()) },
+        onScreenshot = takeScreenshot,
+        onRecord = record,
         onChat = openChat,
         onFiles = openFiles,
         floating = floating,
-        onFloating = { floating = it; settings.floatingButton = it },
+        onFloating = useFloating,
         onClose = { menuOpen = false },
     )
     val messages = remember { SnackbarHostState() }
@@ -275,17 +287,41 @@ fun RemoteScreen(
         }
         if (floating) FloatingMenu(
             listOf(
-                if (trackpad) MenuItem("Use touch", Icons.Filled.TouchApp, control) { trackpad = false }
-                else MenuItem("Use trackpad", Icons.Filled.Mouse, control) { trackpad = true },
-                MenuItem("Keys", Icons.Filled.Keyboard, control) { keyboardOpen = !keyboardOpen },
                 MenuItem(
-                    if (sound) "Mute" else "Sound on",
-                    if (sound) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    connected && status.soundAllowed, onClick = switchSound,
+                    "Screen", Icons.Filled.Monitor, connected,
+                    children = listOf(
+                        MenuItem("Sharp", Icons.Filled.HighQuality, on = status.quality == PictureQuality.SHARP) { vm.setQuality(PictureQuality.SHARP) },
+                        MenuItem("Balanced", Icons.Filled.Balance, on = status.quality == PictureQuality.BALANCED) { vm.setQuality(PictureQuality.BALANCED) },
+                        MenuItem("Fast", Icons.Filled.Speed, on = status.quality == PictureQuality.FAST) { vm.setQuality(PictureQuality.FAST) },
+                    ) + if (status.displays.size < 2) emptyList() else status.displays.indices.take(MAX_SCREENS).map { i ->
+                        MenuItem("Screen ${i + 1}", Icons.Filled.Monitor, on = i == status.currentDisplay) { vm.showDisplay(i) }
+                    },
                 ),
+                MenuItem(
+                    "Input", Icons.Filled.TouchApp, control,
+                    children = listOf(
+                        MenuItem("Touch", Icons.Filled.TouchApp, on = !trackpad) { trackpad = false },
+                        MenuItem("Trackpad", Icons.Filled.Mouse, on = trackpad) { trackpad = true },
+                    ),
+                ),
+                MenuItem("Keys", Icons.Filled.Keyboard, control, on = keyRow) { keyboardOpen = !keyboardOpen },
                 MenuItem("Files", Icons.Filled.Folder, connected && status.filesAllowed, onClick = openFiles),
-                MenuItem("Chat", Icons.AutoMirrored.Filled.Chat, connected, unread, onClick = openChat),
-                MenuItem("More", Icons.Filled.Tune, connected) { menuOpen = true },
+                MenuItem("Chat", Icons.AutoMirrored.Filled.Chat, connected, unread = unread, onClick = openChat),
+                MenuItem(
+                    "Actions", Icons.Filled.Bolt, connected,
+                    children = listOf(
+                        MenuItem(
+                            if (sound) "Mute" else "Sound on",
+                            if (sound) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            status.soundAllowed, onClick = switchSound,
+                        ),
+                        MenuItem("Screenshot", Icons.Filled.PhotoCamera, status.videoShown, onClick = takeScreenshot),
+                        if (recording.active) MenuItem("Stop", Icons.Filled.Stop, onClick = vm::stopRecording)
+                        else MenuItem("Record", Icons.Filled.FiberManualRecord, status.videoShown && status.recordingAllowed, onClick = record),
+                        MenuItem("Show bar", Icons.Filled.ViewStream) { useFloating(false) },
+                        MenuItem("More", Icons.Filled.Tune) { menuOpen = true },
+                    ),
+                ),
                 MenuItem("End", Icons.Filled.PowerSettingsNew, ends = true, onClick = endOrAsk),
             ),
             place,
@@ -491,3 +527,5 @@ private fun arrowPath(unit: Float) = Path().apply {
 private val TOOLBAR_SIZE = 80.dp
 private val KEY_ROW_SIZE = 48.dp
 private val NOTICE_ROOM = 120.dp
+/** More don't fit in the ring; the menu under More has them all. */
+private const val MAX_SCREENS = 3

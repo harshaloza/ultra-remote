@@ -1,36 +1,54 @@
 package net.ultraremote.app
 
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import net.ultraremote.app.ui.remote.ButtonPlace
-import net.ultraremote.app.ui.remote.menuRows
+import net.ultraremote.app.ui.remote.MenuWheel
+import net.ultraremote.app.ui.remote.Target
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingMenuTest {
-    private val button = 56f
-    private val row = Size(164f, 50f)
-    private val screens = listOf(Size(411f, 842f), Size(842f, 387f), Size(411f, 420f), Size(842f, 180f))
+    private val children = listOf(6, 2, 0, 0, 0, 5, 0)
 
-    @Test fun every_row_is_on_screen_beside_the_button() {
-        for (area in screens) for (right in listOf(true, false)) for (down in listOf(0f, 0.5f, 1f)) {
-            val b = Rect(ButtonPlace(right, down).on(area, button, 8f), Size(button, button))
-            val rows = menuRows(7, area, b, row)
-            val all = Rect(Offset.Zero, area).inflate(0.01f)
-            assertTrue("$area", rows.all { all.contains(it.topLeft) && it.right <= all.right && it.bottom <= all.bottom })
-            assertFalse("$area", rows.any { it.overlaps(b.deflate(0.01f)) })
-            for (i in rows.indices) for (j in 0 until i) assertFalse(rows[i].deflate(0.01f).overlaps(rows[j]))
+    /** Upright, sideways, and both with the phone keyboard open. */
+    private fun everywhere(check: (Size, MenuWheel) -> Unit) {
+        for (area in listOf(Size(411f, 842f), Size(842f, 387f), Size(411f, 470f), Size(842f, 180f)))
+            for (right in listOf(true, false)) for (down in listOf(0f, 0.5f, 1f)) {
+                val unit = MenuWheel.scale(area.height, 1f)
+                val room = minOf((MenuWheel.OUTER + 4) * unit, area.height / 2)
+                check(area, MenuWheel(ButtonPlace(right, down).middle(area, 36f, room), right, area, unit, children))
+            }
+    }
+
+    @Test fun every_choice_is_on_screen_and_found_where_it_is_drawn() = everywhere { area, wheel ->
+        fun Offset.inside() = x > 0 && x < area.width && y > 0 && y < area.height
+        children.indices.forEach { i ->
+            val c = wheel.center(wheel.first[i])
+            assertTrue("$area $i $c", c.inside())
+            assertEquals(Target(i), wheel.at(c, null))
+            assertEquals(Target(i), wheel.at(c, (i + 1) % 7)) // also while another one's second ring shows
+            wheel.second(i).forEachIndexed { j, s ->
+                assertTrue("$area $i/$j", wheel.center(s).inside())
+                assertEquals(Target(i, j), wheel.at(wheel.center(s), i))
+            }
+            assertEquals(children[i], wheel.second(i).size)
         }
+    }
+
+    @Test fun the_button_itself_and_far_away_choose_nothing() = everywhere { _, wheel ->
+        assertNull(wheel.at(wheel.middle, null))
+        assertNull(wheel.at(wheel.middle, 0))
+        assertNull(wheel.at(wheel.point(0f, 330f), null))
+        assertNull(wheel.at(wheel.point(180f, 100f), null))
     }
 
     @Test fun the_button_rests_at_the_nearest_side() {
         val area = Size(400f, 800f)
-        assertEquals(ButtonPlace(false, 0f), ButtonPlace.near(Offset(100f, 0f), area, button, 8f))
-        assertEquals(ButtonPlace(true, 1f), ButtonPlace.near(Offset(300f, 790f), area, button, 8f))
-        val there = ButtonPlace(true, 0.3f)
-        assertEquals(0.3f, ButtonPlace.near(there.on(area, button, 8f), area, button, 8f).down, 0.001f)
+        assertEquals(ButtonPlace(false, 0f), ButtonPlace.near(Offset(100f, 0f), area, 160f))
+        assertEquals(ButtonPlace(true, 1f), ButtonPlace.near(Offset(300f, 790f), area, 160f))
+        assertEquals(0.3f, ButtonPlace.near(ButtonPlace(true, 0.3f).middle(area, 36f, 160f), area, 160f).down, 0.001f)
     }
 }

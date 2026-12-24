@@ -357,3 +357,12 @@ On the phone (Galaxy A55, 2026-12-24, our Windows program): the PC asked for the
 Checked: tests of the picture's place and the menu's layout on four screen sizes; previews that tap, hold, slide and drag.
 
 On the phone (Galaxy A55, 2026-12-24): the picture is at the top, the button shows, fades and was moved, and the choice and place are saved. Not confirmed live: choosing by holding and sliding, and a phone held sideways.
+
+## 2p. The floating button opens a half circle
+
+- The list of rows became a half circle around the button (`MenuWheel.kt` has the geometry): Screen, Input, Keys, Files, Chat, Actions, End. Screen, Input and Actions open a second ring. The layout works like the wheel in AnyDesk, which the user asked for; the drawing, colours, icons and code are our own.
+- "Show bar" under Actions brings the button bar back.
+- Dragging bug: the button flickered between two places about 100 px apart. The finger was measured from the button, which moved with it. It is now measured from a part that stays still until the finger lifts.
+- On a low screen the wheel gets smaller, and very small ones leave the names out.
+
+Checked: a film of the bug on the phone; tests of the wheel on four screen sizes, both sides; previews that tap, hold, slide into the second ring and drag step by step. Not checked live yet.
