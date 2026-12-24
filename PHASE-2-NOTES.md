@@ -428,4 +428,4 @@ After that, live on the own server: connected through its relay at 12:39:56, and
 - Renaming a PC renames its icon. Removing it from the list switches the icon off (Android doesn't let an app delete it); adding the PC again switches it back on.
 - Tapped during a session with that PC: goes back to it. With another PC: a message to end the session first. After a failed connection: opens the tapped PC.
 
-Checked: tests through the whole app, and previews. Switching an icon back on can't be simulated. Not checked live yet.
+Checked: tests through the whole app, and previews. Live on the Galaxy A55 (2026-12-24): added through the menu, then tapped with the app open and with it closed; both times it opened at the PC with the password field ready. Not checked live: returning to a running session, the fingerprint question from the icon, renaming, and switching an icon off and on.
