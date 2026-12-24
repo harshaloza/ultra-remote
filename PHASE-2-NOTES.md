@@ -443,11 +443,11 @@ Drive C: was full (151 MB) on 2026-12-24 and made tests fail with "not enough sp
 
 ## 2x. Screen size
 
-- Session menu > Screen size: the sizes Windows lists for the shown screen (`SupportedResolutions`, in the login answer and in every `SwitchDisplay`). Sizes in the screen's own shape first, nothing under 600 pixels (`domain/model/ScreenSize.kt`).
+- Session menu > Screen size, or the floating button > Screen > Size: the sizes Windows lists for the shown screen (`SupportedResolutions`, in the login answer and in every `SwitchDisplay`). Sizes in the screen's own shape first, nothing under 600 pixels (`domain/model/ScreenSize.kt`).
 - Sent as `change_display_resolution` (host 1.2.4 or later). The host never says that it failed, so after 8 seconds without a change the app says so.
 - The host puts the normal size back when the last session to it ends. It stores the new size in Windows' settings, so if the PC loses power or the host program is killed during a session, the size stays and has to be put back in Windows' display settings.
 - After a lost connection the app asks for the chosen size again, because the host may have put the normal one back by then.
 - The video decoder now starts over when the size changes, not only when the screen does.
 - Not while recording: a video file has one size. Not when the PC doesn't allow control: the host ignores it.
 
-Checked: tests, the simulated PC (size asked, asked again after a lost connection, not after going back to normal) and previews. Not installed or checked live yet.
+Checked: tests, the simulated PC (size asked, asked again after a lost connection, not after going back to normal) and previews. Live between the Galaxy A55 and the PC (2026-12-24, 13:52): 1920x1080 to 1280x720 and back. The PC changed, the picture came back sharp in the new size, and the pointer reached the corners in both sizes. Not checked live: that the normal size comes back at disconnecting, a lost connection with another size, and Size in the floating button.

@@ -31,6 +31,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Folder
@@ -93,6 +94,7 @@ import net.ultraremote.app.clipboard.PhonePictures
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.SettingsStore
 import net.ultraremote.app.domain.model.PictureQuality
+import net.ultraremote.app.domain.model.ScreenSize
 import net.ultraremote.app.input.PointerFeel
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
@@ -209,6 +211,11 @@ fun RemoteScreen(
         }
     }
     val files by vm.files.state.collectAsStateWithLifecycle()
+    var sizing by remember { mutableStateOf(false) }
+    if (sizing && connected) ScreenSizeDialog(
+        status.sizes, status.normalSize, ScreenSize(status.remoteWidth, status.remoteHeight),
+        onChoose = { vm.setScreenSize(it); sizing = false }, onClose = { sizing = false },
+    )
     var askToEnd by remember { mutableStateOf(false) }
     val end = {
         vm.disconnect()
@@ -323,6 +330,7 @@ fun RemoteScreen(
                         MenuItem("Sharp", Icons.Filled.HighQuality, on = status.quality == PictureQuality.SHARP) { vm.setQuality(PictureQuality.SHARP) },
                         MenuItem("Balanced", Icons.Filled.Balance, on = status.quality == PictureQuality.BALANCED) { vm.setQuality(PictureQuality.BALANCED) },
                         MenuItem("Fast", Icons.Filled.Speed, on = status.quality == PictureQuality.FAST) { vm.setQuality(PictureQuality.FAST) },
+                        MenuItem("Size", Icons.Filled.AspectRatio, status.sizes.size > 1 && control && !recording.active) { sizing = true },
                     ) + if (status.displays.size < 2) emptyList() else status.displays.indices.take(MAX_SCREENS).map { i ->
                         MenuItem("Screen ${i + 1}", Icons.Filled.Monitor, on = i == status.currentDisplay) { vm.showDisplay(i) }
                     },
