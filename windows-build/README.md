@@ -7,4 +7,4 @@
 - Runs next to RustDesk: it has its own settings, ID and password.
 - Uses RustDesk's public server until you set your own under Settings > Network.
 - Checked: its files are complete, it loads and answers with its version, and its details carry our name. The blue arrow and the glowing
-  border were checked on their own on a PC. Not checked yet: a session with this build, and installing it.
+  border were checked on their own on a PC. A phone has connected to this build and controlled the PC. Not checked yet: installing it.

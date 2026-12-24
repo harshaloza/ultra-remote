@@ -514,7 +514,7 @@ Checked: tests, the simulated PC, and a pretend mouse and keyboard on the sessio
 - The app's palette (`ui/theme/Theme.kt`) takes the blue and the greys of the Windows program's `MyTheme`, for both dark and light. Text colours keep a contrast of at least 4.5 to 1. The pointer on the phone has the blue of the one on the PC.
 - The icon is blue (#0058CC with #A6D0FF and white) on both sides.
 
-## 3e. Movement and large text (after 0.5.0)
+## 3e. Movement and large text (0.5.1)
 
 - `ui/theme/Motion.kt` holds every duration and curve. Without it, the navigation library fades each screen for 0.7 s.
 - The floating button's place is read only where it is placed, so dragging it doesn't build the menu again. A flick is carried on for 0.15 s to choose the side.

@@ -77,7 +77,7 @@ The PC's sound plays on the phone. On mobile data it starts muted, to keep the p
 
 ## Your PCs
 
-PCs you have connected to are listed on the start screen. Open a PC's menu to rename it, add it to the home screen or set up waking. The star keeps it at the top.
+PCs you have connected to are listed on the start screen. Open a PC's menu to rename it, add it to the home screen or set up waking. The star keeps it at the top. If you remove a PC by mistake, tap **Undo** in the message that appears.
 
 **Waking** needs a PC that sleeps, is connected to the router by cable and allows Wake-on-LAN. The phone has to be in the same network.
 
