@@ -1,11 +1,10 @@
 # Ultra Remote for Windows
 
-`UltraRemote-1.5.5-x86_64.exe` is built from `ultraremote/`, built by GitHub
-(`.github/workflows/build-windows.yml`) from commit `70251e9`. Checksum: `SHA256SUMS.txt`.
+`UltraRemote-1.5.5-x86_64.exe` was built by GitHub (`.github/workflows/build-windows.yml`) from the source in
+`ultraremote/`, as of commit `16c75cb`. Checksum: `SHA256SUMS.txt`.
 
 - Not signed, so Windows may warn about an unknown publisher.
 - Runs next to RustDesk: it has its own settings, ID and password.
 - Uses RustDesk's public server until you set your own under Settings > Network.
-- Checked: it starts, keeps its ID and settings, connects to the server, and shows our icon, name and links.
-  Not checked: a session with this build (the one before it, `a1794a7`, carried picture and files), and
-  installing it.
+- Checked: its files are complete, it starts, and its details carry our name. The blue arrow and the glowing
+  border were checked on their own on a PC. Not checked yet: a session with this build, and installing it.
