@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -128,6 +129,16 @@ fun SessionMenu(
             Action(
                 Icons.Filled.KeyboardCommandKey, "Shortcuts", note = "Copy, paste, switch windows and more", enabled = control,
             ) { onShortcuts(); onClose() }
+            Action(
+                Icons.Filled.VisibilityOff, if (status.privacyOn) "End the privacy screen" else "Privacy screen",
+                note = when {
+                    status.privacyOn -> "The PC's screen is covered now"
+                    !status.privacySupported -> "This PC can't cover its screen"
+                    !status.privacyAllowed -> "Switched off in RustDesk on the PC"
+                    else -> "Covers the PC's screen and blocks its own keyboard and mouse"
+                },
+                enabled = status.privacyOn || (status.privacySupported && status.privacyAllowed),
+            ) { vm.setPrivacy(!status.privacyOn); onClose() }
             Action(Icons.Filled.Mouse, "Mouse speed", note = "Arrow, scrolling and its direction", enabled = control) { onMouseSpeed(); onClose() }
             Action(
                 Icons.Filled.Speed, "Task Manager",

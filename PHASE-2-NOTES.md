@@ -451,3 +451,16 @@ Drive C: was full (151 MB) on 2026-12-24 and made tests fail with "not enough sp
 - Not while recording: a video file has one size. Not when the PC doesn't allow control: the host ignores it.
 
 Checked: tests, the simulated PC (size asked, asked again after a lost connection, not after going back to normal) and previews. Live between the Galaxy A55 and the PC (2026-12-24, 13:52): 1920x1080 to 1280x720 and back. The PC changed, the picture came back sharp in the new size, and the pointer reached the corners in both sizes. Set to 1280x720 at 14:01:33 and disconnected at 14:01:36: the PC put 1920x1080 back at once. Not checked live: a lost connection with another size.
+
+## 2y. Privacy screen
+
+- Session menu > Privacy screen, or the floating button > Actions > Privacy. The PC lays a cover over its screens; the phone keeps seeing the desktop. The PC's own keyboard and mouse are blocked meanwhile, except Ctrl + P, which ends it.
+- RustDesk's "privacy mode" (`TogglePrivacyMode`, answers in `BackNotification`). Only its two covering kinds are used, never the one that switches the real screens off (`protocol/rustdesk/PrivacyScreen.kt`). Windows 10 2004 or later.
+- The app calls the screen covered only after the PC has confirmed it. Without an answer for 12 seconds it says so.
+- The host ends it when the connection ends, and closes other people's connections when it starts.
+- After a lost connection the app asks for it again, and says that the screen may be visible until then. While the PC still counts the old connection it refuses the new one ("Someone turns on privacy mode, exit"); the app keeps trying. If someone ended it at the PC, it isn't switched on again by itself.
+- Fixed along the way: what the PC doesn't allow (control, files, restart, recording, sound) is told before the login is through, and the app forgot it at login. The buttons then looked usable though the PC refused them.
+
+From RustDesk's source it doesn't need to be installed on the PC. The same Windows calls (the user's token, `CreateProcessAsUserW`) worked here without administrator rights, with a harmless command; the cover itself has not been started that way yet.
+
+Checked: tests, the simulated PC (asked, confirmed, asked again after a lost connection, not after Ctrl + P) and previews. NOT checked live: anything of this on the real PC and phone.

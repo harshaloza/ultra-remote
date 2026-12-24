@@ -24,6 +24,7 @@ import net.ultraremote.app.proto.Resolution
 import net.ultraremote.app.proto.SupportedDecoding
 import net.ultraremote.app.proto.SupportedResolutions
 import net.ultraremote.app.proto.SwitchDisplay
+import net.ultraremote.app.proto.TogglePrivacyMode
 import net.ultraremote.app.proto.VideoFrame
 import net.ultraremote.app.transport.Transport
 import kotlin.random.Random
@@ -59,7 +60,8 @@ class RustDeskSession(
         data class Secured(val note: String) : Event
         /** The PC wants a two-factor code: give it to [sendCode]. */
         data class CodeNeeded(val problem: String?) : Event
-        data class LoggedIn(val width: Int, val height: Int, val host: String, val signInScreenReachable: Boolean) : Event
+        data class LoggedIn(val width: Int, val height: Int, val host: String, val signInScreenReachable: Boolean,
+            val privacySupported: Boolean = false) : Event
         data class Displays(val all: List<RemoteDisplay>) : Event
         /** The host now shows another screen, or the shown one changed size. */
         data class DisplayShown(
@@ -71,6 +73,8 @@ class RustDeskSession(
         data class FilesAllowed(val allowed: Boolean) : Event
         data class RestartAllowed(val allowed: Boolean) : Event
         data class RecordingAllowed(val allowed: Boolean) : Event
+        data class PrivacyAllowed(val allowed: Boolean) : Event
+        data class Privacy(val news: PrivacyScreen.News) : Event
         /** Where the shown display sits on the host's whole desktop. */
         data class DisplayOrigin(val x: Int, val y: Int) : Event
         /** Pointer place on the host's whole desktop. */
@@ -136,6 +140,9 @@ class RustDeskSession(
                         // Sent only when RustDesk on the PC lacks the rights to click there.
                         Misc.UnionCase.FOREGROUND_WINDOW_ELEVATED ->
                             onEvent(Event.AdminWindowInFront(msg.misc.foregroundWindowElevated))
+                        Misc.UnionCase.BACK_NOTIFICATION -> msg.misc.backNotification.let { n ->
+                            if (n.hasPrivacyModeState()) PrivacyScreen.news(n.privacyModeState, n.details)?.let { onEvent(Event.Privacy(it)) }
+                        }
                         Misc.UnionCase.UAC -> onEvent(Event.AdminQuestionOpen(msg.misc.uac))
                         Misc.UnionCase.PERMISSION_INFO -> {
                             val p = msg.misc.permissionInfo
@@ -145,6 +152,7 @@ class RustDeskSession(
                                 PermissionInfo.Permission.File -> onEvent(Event.FilesAllowed(p.enabled))
                                 PermissionInfo.Permission.Restart -> onEvent(Event.RestartAllowed(p.enabled))
                                 PermissionInfo.Permission.Recording -> onEvent(Event.RecordingAllowed(p.enabled))
+                                PermissionInfo.Permission.PrivacyMode -> onEvent(Event.PrivacyAllowed(p.enabled))
                                 PermissionInfo.Permission.Clipboard -> clipboardAllowed = p.enabled
                                 else -> {}
                             }
@@ -234,6 +242,13 @@ class RustDeskSession(
         if (loggedIn) runCatching { send(misc { setOption(OptionMessage.newBuilder().setImageQuality(wire)) }) }
     }
 
+    @Volatile private var privacyKey: String? = null
+
+    fun setPrivacy(on: Boolean) {
+        val key = privacyKey ?: return
+        if (loggedIn) runCatching { send(misc { setTogglePrivacyMode(TogglePrivacyMode.newBuilder().setImplKey(key).setOn(on)) }) }
+    }
+
     /** Restarts Windows at once, without waiting for open programs. */
     fun restartPc() {
         if (loggedIn) runCatching { send(misc { setRestartRemoteDevice(true) }) }
@@ -290,6 +305,7 @@ class RustDeskSession(
             is LoginAnswer.Accepted -> {
                 askedForCode = false
                 loggedIn = true
+                privacyKey = PrivacyScreen.keyFor(answer.pc)
                 val displays = answer.pc.displaysList
                 val d = displays.getOrNull(answer.pc.currentDisplay) ?: displays.firstOrNull()
                 onEvent(Event.DisplayOrigin(d?.x ?: 0, d?.y ?: 0))
@@ -299,6 +315,7 @@ class RustDeskSession(
                         height = d?.height ?: 0,
                         host = answer.pc.hostname,
                         signInScreenReachable = answer.pc.sasEnabled,
+                        privacySupported = privacyKey != null,
                     )
                 )
                 onEvent(Event.Displays(displaysOf(answer.pc)))

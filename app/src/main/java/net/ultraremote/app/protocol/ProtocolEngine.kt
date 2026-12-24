@@ -67,6 +67,12 @@ interface ProtocolEngine {
 
     fun setQuality(quality: PictureQuality)
 
+    /** Cover the PC's screens, or show them again. [SessionStatus.privacyOn] follows once the PC confirms it. */
+    fun setPrivacy(on: Boolean)
+
+    /** Every answer of the PC about that, in words for the user. */
+    val privacyNews: Flow<String>
+
     /** Restart the PC at once; unsaved work there is lost. */
     fun restartPc()
 

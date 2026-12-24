@@ -36,6 +36,8 @@ class SessionManager(private val engine: ProtocolEngine) {
     fun showDisplay(index: Int) = engine.showDisplay(index)
     fun setScreenSize(size: ScreenSize) = engine.setScreenSize(size)
     fun setQuality(quality: PictureQuality) = engine.setQuality(quality)
+    fun setPrivacy(on: Boolean) = engine.setPrivacy(on)
+    val privacyNews get() = engine.privacyNews
     fun restartPc() = engine.restartPc()
     fun lockPc() = engine.sendInput(InputEvent.Key(RemoteKey.LOCK_PC))
     fun ctrlAltDel() = engine.sendInput(InputEvent.Key(RemoteKey.CTRL_ALT_DEL))

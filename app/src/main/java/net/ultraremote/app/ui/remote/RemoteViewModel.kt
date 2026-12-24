@@ -77,6 +77,18 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var covering: Job? = null
+
+    fun setPrivacy(on: Boolean) {
+        tell(Notice(if (on) "Covering the PC's screen…" else "Uncovering the PC's screen…"))
+        session.setPrivacy(on)
+        covering?.cancel()
+        covering = viewModelScope.launch {
+            delay(12_000)
+            tell(Notice("The PC didn't answer. Its screen may ${if (on) "still be seen" else "still be covered"}."))
+        }
+    }
+
     fun setQuality(quality: PictureQuality) = session.setQuality(quality)
     fun taskManager() = session.taskManager()
     fun ctrlAltDel() = session.ctrlAltDel()
@@ -169,6 +181,12 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { chat.collect(chatWatch::update) }
+        viewModelScope.launch {
+            session.privacyNews.collect {
+                covering?.cancel()
+                tell(Notice(it))
+            }
+        }
     }
 
     private var awayTimer: Job? = null

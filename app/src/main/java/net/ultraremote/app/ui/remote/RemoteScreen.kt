@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.ViewStream
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardCommandKey
 import androidx.compose.material.icons.filled.Mouse
@@ -358,6 +359,9 @@ fun RemoteScreen(
                         MenuItem("Screenshot", Icons.Filled.PhotoCamera, status.videoShown, onClick = takeScreenshot),
                         if (recording.active) MenuItem("Stop", Icons.Filled.Stop, onClick = vm::stopRecording)
                         else MenuItem("Record", Icons.Filled.FiberManualRecord, status.videoShown && status.recordingAllowed, onClick = record),
+                        MenuItem(
+                            "Privacy", Icons.Filled.VisibilityOff, status.privacyOn || (status.privacySupported && status.privacyAllowed), on = status.privacyOn,
+                        ) { vm.setPrivacy(!status.privacyOn) },
                         MenuItem("Show bar", Icons.Filled.ViewStream) { useFloating(false) },
                         MenuItem("More", Icons.Filled.Tune) { menuOpen = true },
                     ),

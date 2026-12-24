@@ -52,6 +52,11 @@ data class SessionStatus(
     val restartAllowed: Boolean = true,
     val filesAllowed: Boolean = true,
     val recordingAllowed: Boolean = true,
+    val privacyAllowed: Boolean = true,
+    /** The PC can cover its screens so that nobody there sees what we do. */
+    val privacySupported: Boolean = false,
+    /** The PC confirmed that the cover is on. */
+    val privacyOn: Boolean = false,
     /** Windows ignores all our clicks and keys while an administrator's window is in front. */
     val adminWindowInFront: Boolean = false,
     /** Windows is asking on the PC whether a program may make changes. */

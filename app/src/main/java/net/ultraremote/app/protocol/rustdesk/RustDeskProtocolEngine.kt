@@ -147,6 +147,15 @@ class RustDeskProtocolEngine(
         io.launch { session?.setQuality(_status.value.quality) }
     }
 
+    @Volatile private var privacyWanted = false
+    private val privacyWords = Channel<String>(Channel.BUFFERED)
+    override val privacyNews = privacyWords.receiveAsFlow()
+
+    override fun setPrivacy(on: Boolean) {
+        privacyWanted = on
+        io.launch { session?.setPrivacy(on) }
+    }
+
     @Volatile private var restartedAt: Long? = null
 
     /** It takes a while and changes the one-time password, so coming back is up to the user. */
@@ -291,7 +300,9 @@ class RustDeskProtocolEngine(
             fileCopier.connectionLost()
         }
         comeback.lost()
-        _status.value = was.copy(state = SessionState.RECONNECTING, message = "The connection was lost. Connecting again…")
+        if (was.state == SessionState.RECONNECTING) return
+        val exposed = if (was.privacyOn) " The PC's screen may be visible until then." else ""
+        _status.value = was.copy(state = SessionState.RECONNECTING, privacyOn = false, message = "The connection was lost. Connecting again…$exposed")
     }
 
     /** Puts things back the way they were before the connection was lost. */
@@ -300,6 +311,7 @@ class RustDeskProtocolEngine(
         screenBefore?.let(s::showDisplay)
         // The PC puts the normal size back once it notices that nobody is connected any more.
         chosenSize?.let { (index, size) -> s.setScreenSize(index, size) }
+        if (privacyWanted) s.setPrivacy(true)
         video.restart()
         updateAway()
     }
@@ -342,6 +354,12 @@ class RustDeskProtocolEngine(
         // Clicks and keys meant for the moment the connection broke must not arrive now.
         while (input.tryReceive().isSuccess) Unit
         session = s
+        // The PC tells what it doesn't allow before the login is through, and only then.
+        var limits = SessionStatus()
+        fun limit(change: (SessionStatus) -> SessionStatus) {
+            limits = change(limits)
+            _status.update(change)
+        }
         s.run(credentials.password.toByteArray(Charsets.UTF_8)) { ev ->
             if (ev !is RustDeskSession.Event.VideoFrame && ev !is RustDeskSession.Event.Pointer && ev !is RustDeskSession.Event.Sound) Log.i(TAG, "event: $ev")
             if (!closed) when (ev) {
@@ -352,9 +370,9 @@ class RustDeskProtocolEngine(
                 is RustDeskSession.Event.LoggedIn -> {
                     comeback.signedIn()
                     peer.transport.setReadTimeout(Comeback.SILENCE_MS)
-                    _status.value = SessionStatus(
-                        SessionState.CONNECTED, kind,
-                        message = ev.host, remoteWidth = ev.width, remoteHeight = ev.height,
+                    _status.value = limits.copy(
+                        state = SessionState.CONNECTED, transport = kind,
+                        message = ev.host, privacySupported = ev.privacySupported, remoteWidth = ev.width, remoteHeight = ev.height,
                         hostName = ev.host, signInScreenReachable = ev.signInScreenReachable,
                         quality = chosenQuality ?: if (slow) PictureQuality.FAST else PictureQuality.BALANCED,
                     )
@@ -368,24 +386,28 @@ class RustDeskProtocolEngine(
                     }
                 is RustDeskSession.Event.DisplayOrigin -> origin = ev
                 is RustDeskSession.Event.Pointer -> pointerListener(ev.x - origin.x, ev.y - origin.y)
-                is RustDeskSession.Event.ControlAllowed ->
-                    _status.update { it.copy(controlAllowed = ev.allowed) }
+                is RustDeskSession.Event.ControlAllowed -> limit { it.copy(controlAllowed = ev.allowed) }
                 is RustDeskSession.Event.Displays -> _status.update { it.copy(displays = ev.all) }
                 is RustDeskSession.Event.DisplayShown -> showing(ev)
                 is RustDeskSession.Event.AdminWindowInFront ->
                     _status.update { it.copy(adminWindowInFront = ev.inFront) }
                 is RustDeskSession.Event.AdminQuestionOpen ->
                     _status.update { it.copy(adminQuestionOpen = ev.open) }
-                is RustDeskSession.Event.FilesAllowed ->
-                    _status.update { it.copy(filesAllowed = ev.allowed) }
-                is RustDeskSession.Event.RestartAllowed ->
-                    _status.update { it.copy(restartAllowed = ev.allowed) }
+                is RustDeskSession.Event.FilesAllowed -> limit { it.copy(filesAllowed = ev.allowed) }
+                is RustDeskSession.Event.RestartAllowed -> limit { it.copy(restartAllowed = ev.allowed) }
                 is RustDeskSession.Event.RecordingAllowed -> {
-                    _status.update { it.copy(recordingAllowed = ev.allowed) }
+                    limit { it.copy(recordingAllowed = ev.allowed) }
                     if (!ev.allowed) recorder.stop("the PC doesn't allow recording")
                 }
-                is RustDeskSession.Event.SoundAllowed ->
-                    _status.update { it.copy(soundAllowed = ev.allowed) }
+                is RustDeskSession.Event.SoundAllowed -> limit { it.copy(soundAllowed = ev.allowed) }
+                is RustDeskSession.Event.PrivacyAllowed -> limit { it.copy(privacyAllowed = ev.allowed) }
+                is RustDeskSession.Event.Privacy -> {
+                    ev.news.on?.let { on ->
+                        privacyWanted = on
+                        _status.update { it.copy(privacyOn = on) }
+                    }
+                    privacyWords.trySend(ev.news.text)
+                }
                 is RustDeskSession.Event.SoundFormat -> {
                     if (ev.channels in 1..2) soundChannels = ev.channels
                     player.setFormat(ev.sampleRate, ev.channels)
@@ -398,7 +420,10 @@ class RustDeskProtocolEngine(
                 is RustDeskSession.Event.Copied -> copied.trySend(ev.what)
                 is RustDeskSession.Event.Rejected ->
                     // LOGIN_MSG_PASSWORD_WRONG in src/client.rs
-                    if (ev.reason != "Wrong Password") finish("The PC refused the connection: ${ev.reason}")
+                    // Ours from before, until the PC notices that the old connection is gone.
+                    if (ev.reason == PrivacyScreen.IN_USE && returning) connectionLost(ev.reason)
+                    else if (ev.reason == PrivacyScreen.IN_USE) finish("Someone else is connected to this PC with the privacy screen on. Try again later.")
+                    else if (ev.reason != "Wrong Password") finish("The PC refused the connection: ${ev.reason}")
                     else if (returning) finish("The connection was lost for too long. Go back and connect with the password the PC shows now.")
                     else finish("The PC refused the connection: ${ev.reason}", wrongPassword = true)
                 is RustDeskSession.Event.EndedByPc ->
