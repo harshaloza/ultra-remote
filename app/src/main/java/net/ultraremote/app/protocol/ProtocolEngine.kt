@@ -16,6 +16,7 @@ import net.ultraremote.app.files.SaveTarget
 import net.ultraremote.app.input.InputEvent
 import net.ultraremote.app.record.RecordingEnd
 import net.ultraremote.app.record.RecordingState
+import net.ultraremote.app.terminal.CommandLine
 
 /**
  * Abstraction over a remote-desktop protocol implementation. The UI, SessionManager and
@@ -55,6 +56,8 @@ interface ProtocolEngine {
     fun say(text: String)
 
     val files: RemoteFiles
+
+    val commandLine: CommandLine
 
     /** Switch the PC's sound on or off during the session. */
     fun setSound(on: Boolean)

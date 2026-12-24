@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -53,6 +54,7 @@ fun SessionMenu(
     onShortcuts: () -> Unit = {},
     onMouseSpeed: () -> Unit = {},
     onCall: () -> Unit = {},
+    onCommandLine: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     var sizing by remember { mutableStateOf(false) }
@@ -137,6 +139,11 @@ fun SessionMenu(
                 note = if (status.filesAllowed) "Send files to the PC or save its files here" else "Switched off in RustDesk on the PC",
                 enabled = status.filesAllowed,
             ) { onFiles(); onClose() }
+            Action(
+                Icons.Filled.Terminal, "Command line",
+                note = if (status.commandLineSupported) "Type Windows commands without using the PC's screen" else "This PC can't open one from here",
+                enabled = status.commandLineSupported,
+            ) { onCommandLine(); onClose() }
             Action(
                 Icons.Filled.KeyboardCommandKey, "Shortcuts", note = "Copy, paste, switch windows and more", enabled = control,
             ) { onShortcuts(); onClose() }

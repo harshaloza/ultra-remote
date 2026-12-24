@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewStream
@@ -108,6 +109,7 @@ import net.ultraremote.app.files.TransferState
 import net.ultraremote.app.input.PointerFeel
 import net.ultraremote.app.record.RecordingState
 import net.ultraremote.app.service.SessionService
+import net.ultraremote.app.terminal.CommandLine
 import net.ultraremote.app.ui.connect.groupedId
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -176,12 +178,14 @@ fun RemoteScreen(
     var filesOpen by rememberSaveable { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var chatOpen by rememberSaveable { mutableStateOf(false) }
+    var commandsOpen by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     val unread by vm.unreadChat.collectAsStateWithLifecycle()
     var floating by remember { mutableStateOf(settings.floatingButton) }
     var place by remember { mutableStateOf(ButtonPlace(settings.floatingRight, settings.floatingDown)) }
     val openFiles = { keyboardOpen = false; filesOpen = true }
-    val openChat = { keyboardOpen = false; filesOpen = false; chatOpen = true }
+    val openCommands = { keyboardOpen = false; commandsOpen = true }
+    val openChat = { keyboardOpen = false; filesOpen = false; commandsOpen = false; chatOpen = true }
     LaunchedEffect(chatOpen) { vm.setChatOpen(chatOpen) }
     val recording by vm.recording.collectAsStateWithLifecycle()
     // Android 9 and older ask where to save, because an app may not choose for itself there.
@@ -213,6 +217,7 @@ fun RemoteScreen(
         onShortcuts = { open(Panel.SHORTCUTS) },
         onMouseSpeed = { open(Panel.MOUSE_SPEED) },
         onCall = call,
+        onCommandLine = openCommands,
         onClose = { menuOpen = false },
     )
     val messages = remember { SnackbarHostState() }
@@ -357,6 +362,7 @@ fun RemoteScreen(
                         MenuItem("Touch", Icons.Filled.TouchApp, on = !trackpad) { trackpad = false },
                         MenuItem("Shortcuts", Icons.Filled.KeyboardCommandKey, on = shown == Panel.SHORTCUTS) { open(Panel.SHORTCUTS) },
                         MenuItem("Speed", Icons.Filled.Speed, on = shown == Panel.MOUSE_SPEED) { open(Panel.MOUSE_SPEED) },
+                        MenuItem("Command", Icons.Filled.Terminal, status.commandLineSupported, onClick = openCommands),
                     ),
                 ),
                 MenuItem("Keys", Icons.Filled.Keyboard, control, on = keyRow) { keyboardOpen = !keyboardOpen },
@@ -394,6 +400,11 @@ fun RemoteScreen(
     }
     // Drawn over the picture, which stays as it is underneath.
     if (filesOpen && connected) FilesScreen(vm, onClose = { filesOpen = false })
+    // Also stays when the connection is lost: what it showed can still be read and copied.
+    val commands by vm.commandLine.state.collectAsStateWithLifecycle()
+    if (commandsOpen && (connected || commands.phase != CommandLine.Phase.NONE)) CommandLineScreen(
+        status.hostName, vm.commandLine, vm.commandKeyboard, connected, onClose = { commandsOpen = false },
+    )
     // Stays when the connection is lost, so what was said can still be read.
     val lines by vm.chat.collectAsStateWithLifecycle()
     if (chatOpen && (connected || lines.isNotEmpty())) ChatScreen(

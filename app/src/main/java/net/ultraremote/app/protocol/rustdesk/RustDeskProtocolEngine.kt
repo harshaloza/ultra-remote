@@ -30,6 +30,8 @@ import net.ultraremote.app.domain.model.SessionStatus
 import net.ultraremote.app.domain.model.TransportKind
 import net.ultraremote.app.files.RemoteFiles
 import net.ultraremote.app.files.SaveTarget
+import net.ultraremote.app.proto.LoginRequest
+import net.ultraremote.app.terminal.CommandLine
 import net.ultraremote.app.input.InputEvent
 import net.ultraremote.app.proto.IdPk
 import net.ultraremote.app.protocol.ProtocolEngine
@@ -295,6 +297,7 @@ class RustDeskProtocolEngine(
         }
         recorder.stop()
         files.close()
+        pcCommandLine.finish()
         login = null
     }
 
@@ -332,6 +335,7 @@ class RustDeskProtocolEngine(
             screenBefore = was.currentDisplay.takeIf { was.displays.size > 1 }
             if (recorder.active) recorder.stop("the connection was lost")
             fileCopier.connectionLost()
+            pcCommandLine.connectionLost()
         }
         comeback.lost()
         if (was.state == SessionState.RECONNECTING) return
@@ -406,7 +410,7 @@ class RustDeskProtocolEngine(
                     peer.transport.setReadTimeout(Comeback.SILENCE_MS)
                     _status.value = limits.copy(
                         state = SessionState.CONNECTED, transport = kind,
-                        message = ev.host, privacySupported = ev.privacySupported, remoteWidth = ev.width, remoteHeight = ev.height,
+                        message = ev.host, privacySupported = ev.privacySupported, commandLineSupported = ev.commandLineSupported, remoteWidth = ev.width, remoteHeight = ev.height,
                         hostName = ev.host, signInScreenReachable = ev.signInScreenReachable,
                         quality = chosenQuality ?: if (slow) PictureQuality.FAST else PictureQuality.BALANCED,
                     )
@@ -486,12 +490,17 @@ class RustDeskProtocolEngine(
     }
     override val files: RemoteFiles = fileCopier
 
-    private fun openFileLink(): FileLink {
-        val c = checkNotNull(login) { "the session has ended" }
+    private val pcCommandLine = RustDeskCommandLine { openLink(RustDeskSession::buildCommandLineLogin) }
+    override val commandLine: CommandLine = pcCommandLine
+
+    private fun openFileLink(): FileLink = openLink(RustDeskSession::buildFileLogin)
+
+    private fun openLink(login: (String, ByteArray, String, String, Long) -> LoginRequest): FileLink {
+        val c = checkNotNull(this.login) { "the session has ended" }
         val peer = openPeer(c.partnerId) { _, _, _ -> }
-        return SecureFileLink.open(peer.transport, peer.peerSignPk, c.password.toByteArray(Charsets.UTF_8)) { hashed ->
-            RustDeskSession.buildFileLogin(c.partnerId, hashed, MY_ID, myName, sessionId)
-        }
+        return SecureFileLink.open(peer.transport, peer.peerSignPk, c.password.toByteArray(Charsets.UTF_8), newChannel()) { hashed ->
+            login(c.partnerId, hashed, MY_ID, myName, sessionId)
+        }.also { peer.transport.setReadTimeout(Comeback.SILENCE_MS) } // the PC says something every second
     }
 
     override fun sendInput(event: InputEvent) {
@@ -502,6 +511,7 @@ class RustDeskProtocolEngine(
         closed = true
         recorder.stop()
         files.close()
+        pcCommandLine.finish()
         login = null
         io.cancel()
         video.release()

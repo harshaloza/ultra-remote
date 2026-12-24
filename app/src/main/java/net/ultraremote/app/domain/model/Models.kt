@@ -58,6 +58,8 @@ data class SessionStatus(
     val privacyAllowed: Boolean = true,
     /** The PC can cover its screens so that nobody there sees what we do. */
     val privacySupported: Boolean = false,
+    /** The PC can run a command line for us; whether it allows that, it says only when asked for one. */
+    val commandLineSupported: Boolean = false,
     /** The PC confirmed that the cover is on. */
     val privacyOn: Boolean = false,
     val call: CallState = CallState.NONE,

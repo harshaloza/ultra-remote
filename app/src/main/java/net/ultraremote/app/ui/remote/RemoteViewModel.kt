@@ -102,6 +102,9 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     fun lockPc() = session.lockPc()
     fun restartPc() = session.restartPc()
 
+    val commandLine = session.commandLine
+    val commandKeyboard get() = session.commandKeyboard
+
     val files = session.files
     val phoneStorage = PhoneStorage(app.contentResolver)
 

@@ -68,7 +68,7 @@ fun KeyboardCapture(open: Boolean, keyboard: KeyboardController) {
 
 /** Keys a phone keyboard doesn't have. Ctrl, Alt and Shift stay on for the next key. */
 @Composable
-fun SpecialKeys(keyboard: KeyboardController, modifier: Modifier = Modifier) {
+fun SpecialKeys(keyboard: KeyboardController, modifier: Modifier = Modifier, commandLine: Boolean = false) {
     val held by keyboard.held.collectAsStateWithLifecycle()
     Row(
         modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
@@ -80,9 +80,22 @@ fun SpecialKeys(keyboard: KeyboardController, modifier: Modifier = Modifier) {
                 Text(label, color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
             }
         }
-        key("Esc") { keyboard.key(RemoteKey.ESCAPE) }
-        key("Tab") { keyboard.key(RemoteKey.TAB) }
+        if (commandLine) {
+            key("Tab") { keyboard.key(RemoteKey.TAB) }
+            // Stops the running command, so it has a key of its own.
+            key("Ctrl+C") { keyboard.press(InputEvent.Shortcut('c', setOf(InputEvent.Modifier.CTRL))) }
+            // Up and down go through the earlier commands.
+            for ((label, k) in ARROWS) key(label) { keyboard.key(k) }
+            key("Esc") { keyboard.key(RemoteKey.ESCAPE) }
+        } else {
+            key("Esc") { keyboard.key(RemoteKey.ESCAPE) }
+            key("Tab") { keyboard.key(RemoteKey.TAB) }
+        }
         for ((label, m) in MODIFIERS) key(label, on = m in held) { keyboard.toggle(m) }
+        if (!commandLine) {
+            key("Win") { keyboard.key(RemoteKey.WINDOWS) }
+            for ((label, k) in ARROWS) key(label) { keyboard.key(k) }
+        }
         for ((label, k) in KEYS) key(label) { keyboard.key(k) }
     }
 }
@@ -92,9 +105,9 @@ private val MODIFIERS = listOf(
     "Alt" to InputEvent.Modifier.ALT,
     "Shift" to InputEvent.Modifier.SHIFT,
 )
+private val ARROWS = listOf("←" to RemoteKey.LEFT, "↑" to RemoteKey.UP, "↓" to RemoteKey.DOWN, "→" to RemoteKey.RIGHT)
 private val KEYS = listOf(
-    "Win" to RemoteKey.WINDOWS, "←" to RemoteKey.LEFT, "↑" to RemoteKey.UP, "↓" to RemoteKey.DOWN,
-    "→" to RemoteKey.RIGHT, "Del" to RemoteKey.DELETE, "Home" to RemoteKey.HOME, "End" to RemoteKey.END,
+    "Del" to RemoteKey.DELETE, "Home" to RemoteKey.HOME, "End" to RemoteKey.END,
     "PgUp" to RemoteKey.PAGE_UP, "PgDn" to RemoteKey.PAGE_DOWN, "F5" to RemoteKey.F5, "F11" to RemoteKey.F11,
 )
 

@@ -7,7 +7,7 @@ import net.ultraremote.app.proto.Message
 import net.ultraremote.app.transport.Transport
 import java.io.Closeable
 
-/** A logged-in connection that carries only file messages. */
+/** A logged-in connection beside the main one: for files, or for a command line. */
 interface FileLink : Closeable {
     val windows: Boolean
     fun send(msg: Message)
@@ -17,13 +17,13 @@ interface FileLink : Closeable {
 }
 
 /**
- * RustDesk wants a connection of its own for files. While the main session runs, the host accepts the
+ * RustDesk wants a connection of its own for files and for a command line. While the main session runs, the host accepts the
  * same password again for one with the same session id, also when it was a one-time password
  * (rustdesk src/server/connection.rs `is_recent_session`).
  */
 class SecureFileLink private constructor(
     private val transport: Transport,
-    private val channel: RustDeskSecureChannel,
+    private val channel: SecureChannel,
 ) : FileLink {
     override var windows = true
         private set
@@ -57,7 +57,11 @@ class SecureFileLink private constructor(
                 Message.UnionCase.LOGIN_RESPONSE -> {
                     val answer = msg.loginResponse
                     check(answer.unionCase == LoginResponse.UnionCase.PEER_INFO) {
-                        if (answer.error == "No permission of file transfer") "it doesn't allow file transfer" else answer.error
+                        when (answer.error) {
+                            "No permission of file transfer" -> "it doesn't allow file transfer"
+                            "No permission of terminal" -> "it doesn't allow a command line"
+                            else -> answer.error
+                        }
                     }
                     windows = answer.peerInfo.platform.let { it.isEmpty() || it == "Windows" }
                     return
@@ -72,9 +76,10 @@ class SecureFileLink private constructor(
             transport: Transport,
             peerSignPk: ByteArray,
             password: ByteArray,
+            channel: SecureChannel = RustDeskSecureChannel(),
             login: (hashedPassword: ByteArray) -> LoginRequest,
         ): SecureFileLink {
-            val link = SecureFileLink(transport, RustDeskSecureChannel())
+            val link = SecureFileLink(transport, channel)
             try {
                 openSecurely(transport, peerSignPk, link.channel)
                 link.logIn(password, login)

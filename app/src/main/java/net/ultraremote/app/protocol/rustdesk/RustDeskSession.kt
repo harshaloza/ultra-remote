@@ -26,6 +26,7 @@ import net.ultraremote.app.proto.Resolution
 import net.ultraremote.app.proto.SupportedDecoding
 import net.ultraremote.app.proto.SupportedResolutions
 import net.ultraremote.app.proto.SwitchDisplay
+import net.ultraremote.app.proto.Terminal
 import net.ultraremote.app.proto.TogglePrivacyMode
 import net.ultraremote.app.proto.VideoFrame
 import net.ultraremote.app.proto.VoiceCallRequest
@@ -64,7 +65,7 @@ class RustDeskSession(
         /** The PC wants a two-factor code: give it to [sendCode]. */
         data class CodeNeeded(val problem: String?) : Event
         data class LoggedIn(val width: Int, val height: Int, val host: String, val signInScreenReachable: Boolean,
-            val privacySupported: Boolean = false) : Event
+            val privacySupported: Boolean = false, val commandLineSupported: Boolean = false) : Event
         data class Displays(val all: List<RemoteDisplay>) : Event
         /** The host now shows another screen, or the shown one changed size. */
         data class DisplayShown(
@@ -344,6 +345,7 @@ class RustDeskSession(
                         host = answer.pc.hostname,
                         signInScreenReachable = answer.pc.sasEnabled,
                         privacySupported = privacyKey != null,
+                        commandLineSupported = answer.pc.features.terminal,
                     )
                 )
                 onEvent(Event.Displays(displaysOf(answer.pc)))
@@ -431,6 +433,12 @@ class RustDeskSession(
         fun buildFileLogin(peerId: String, hashedPassword: ByteArray, myId: String, myName: String, sessionId: Long): LoginRequest =
             login(peerId, hashedPassword, myId, myName, sessionId)
                 .setFileTransfer(FileTransfer.getDefaultInstance()) // starts in the user's own folder
+                .build()
+
+        /** For a second connection that only carries a command line, run by the user signed in to Windows. */
+        fun buildCommandLineLogin(peerId: String, hashedPassword: ByteArray, myId: String, myName: String, sessionId: Long): LoginRequest =
+            login(peerId, hashedPassword, myId, myName, sessionId)
+                .setTerminal(Terminal.getDefaultInstance())
                 .build()
 
         private fun login(peerId: String, hashedPassword: ByteArray, myId: String, myName: String, sessionId: Long) =

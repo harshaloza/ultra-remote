@@ -29,6 +29,9 @@ class SessionManager(private val engine: ProtocolEngine) {
     val keyboard = KeyboardController { engine.sendInput(it) }
 
     val files get() = engine.files
+    val commandLine get() = engine.commandLine
+    /** Types in the command line instead of on the PC's screen. */
+    val commandKeyboard = KeyboardController { engine.commandLine.type(it) }
     val chat get() = engine.chat
     fun say(text: String) = engine.say(text)
     val copiedOnPc = engine.copiedOnPc
