@@ -28,8 +28,8 @@ pub use server::*;
 #[serde(tag = "t", content = "c")]
 pub enum CustomEvent {
     Cursor(Cursor),
-    /// What to draw at all.
-    Show { border: bool, arrows: bool },
+    /// What to draw at all, and whether this PC's own pointer goes away.
+    Show { border: bool, arrows: bool, hide_pointer: bool },
     Clear,
     Exit,
 }

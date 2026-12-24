@@ -2,7 +2,7 @@
 //! border around every screen.
 //!
 //! The arrow is Windows' own pointer in our look. Windows keeps its pointer out of captured pictures, so the
-//! other side doesn't see a second arrow. The border is a click-through window. It does show in the other
+//! other side doesn't see a second arrow. When the arrow is only for the other side, the pointer goes away. The border is a click-through window. It does show in the other
 //! side's picture: some Windows versions hide a window that is left out of captures from everyone.
 
 use super::{server::EVENT_PROXY, CustomEvent};
@@ -83,6 +83,13 @@ mod win32 {
         pub fn SystemParametersInfoW(action: u32, value: u32, data: isize, flags: u32) -> i32;
         pub fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
     }
+    #[link(name = "magnification")]
+    extern "system" {
+        pub fn MagInitialize() -> i32;
+        /// Takes the pointer off the screen, or back, in every program. They don't notice. It comes back by
+        /// itself when this process ends, however that happens.
+        pub fn MagShowSystemCursor(show: i32) -> i32;
+    }
     /// BITMAPINFOHEADER
     #[repr(C)]
     #[derive(Default)]
@@ -114,13 +121,25 @@ pub fn restore_pointer() {
     }
 }
 
-/// Windows' pointer, blue during the whole connection, whoever moves it.
+/// Windows' pointer, blue or away during the whole connection, whoever moves it.
 #[derive(Default)]
 struct Pointer {
     blue: bool,
+    away: bool,
 }
 
 impl Pointer {
+    fn hide(&mut self, away: bool) {
+        if away == self.away {
+            return;
+        }
+        self.away = away;
+        let done = unsafe { (!away || win32::MagInitialize() != 0) && win32::MagShowSystemCursor(!away as i32) != 0 };
+        if !done {
+            log::error!("Failed to hide or show the pointer: {}", Error::last_os_error());
+        }
+    }
+
     fn set(&mut self, blue: bool, scale: f32) {
         if blue == self.blue {
             return;
@@ -140,6 +159,7 @@ impl Pointer {
 
 impl Drop for Pointer {
     fn drop(&mut self) {
+        self.hide(false);
         self.set(false, 1.0);
     }
 }
@@ -482,15 +502,17 @@ pub(super) fn create_event_loop() -> ResultType<()> {
                 }
             }
             CustomEvent::Clear => {}
-            CustomEvent::Show { border, arrows } => {
+            CustomEvent::Show { border, arrows, hide_pointer } => {
                 changed |= border != border_shown;
                 border_shown = border;
                 if arrows != arrows_shown {
                     arrows_shown = arrows;
                     pointer.set(arrows, layout.screens.first().map_or(1.0, |s| s.scale));
                 }
+                pointer.hide(hide_pointer);
             }
             CustomEvent::Exit => {
+                pointer.hide(false);
                 pointer.set(false, 1.0);
                 *control_flow = ControlFlow::Exit;
             }

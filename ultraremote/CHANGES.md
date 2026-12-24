@@ -18,7 +18,8 @@ This folder is a modified copy of [RustDesk](https://github.com/rustdesk/rustdes
 - The names of the program's own files: `libultraremote.dll`, `RuntimeBroker_ultraremote.exe`.
 - While someone controls this PC, its mouse pointer is a blue arrow with a blinking glow (the phone can switch that off) and a blue border pulses around its screens. The border can be
   switched off here (Settings > General, "Show a glowing border while connected") and on the phone.
-  (`src/whiteboard`, `src/server/connection.rs`; the messages have our own field `screen_border` = 1001.)
+  (`src/whiteboard`, `src/server/connection.rs`; the messages have our own fields `screen_border` = 1001 and
+  `hide_pointer` = 1002, which takes the pointer off this PC's screen.)
 - Settings leave out what Ultra Remote doesn't use: accounts, the printer page, Telegram, RDP sharing, rendering and
   connection methods, port forwarding, WebSocket, insecure TLS, Disable UDP. Some still appear while they are on, to
   turn them off. (`flutter/lib/desktop/pages/desktop_setting_page.dart`)

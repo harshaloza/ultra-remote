@@ -432,6 +432,7 @@ pub struct Connection<'a> {
     show_my_cursor: bool,
     #[cfg(windows)]
     screen_border: bool,
+    hide_pointer: bool,
     // by peer
     disable_clipboard: bool,
     // by peer
@@ -678,6 +679,7 @@ impl Connection<'_> {
             show_my_cursor: false,
             #[cfg(windows)]
             screen_border: true,
+            hide_pointer: false,
             tx_input,
             video_ack_required: false,
             server_audit_conn: "".to_owned(),
@@ -2514,6 +2516,7 @@ impl Connection<'_> {
                 crate::whiteboard::get_key_cursor(self.inner.id),
                 self.show_my_cursor,
                 self.screen_border,
+                self.hide_pointer && !self.show_my_cursor,
             );
         }
     }
@@ -5414,6 +5417,13 @@ impl Connection<'_> {
                 self.show_on_screens();
             }
         }
+        #[cfg(windows)]
+        if let Ok(q) = o.hide_pointer.enum_value() {
+            if q != BoolOption::NotSet {
+                self.hide_pointer = q == BoolOption::Yes;
+                self.show_on_screens();
+            }
+        }
         if let Ok(q) = o.show_my_cursor.enum_value() {
             if q != BoolOption::NotSet {
                 #[cfg(not(windows))]
@@ -6386,6 +6396,7 @@ impl Connection<'_> {
             && Self::is_bool_option_not_set(option.terminal_persistent)
             && Self::is_bool_option_not_set(option.show_my_cursor)
             && Self::is_bool_option_not_set(option.screen_border)
+            && Self::is_bool_option_not_set(option.hide_pointer)
     }
 
     fn is_connection_housekeeping_message(msg: &Message) -> bool {
@@ -6528,7 +6539,8 @@ impl Connection<'_> {
             && Self::is_bool_option_not_set(option.disable_camera)
             && Self::is_bool_option_not_set(option.terminal_persistent)
             && Self::is_bool_option_not_set(option.show_my_cursor)
-            && Self::is_bool_option_not_set(option.screen_border))
+            && Self::is_bool_option_not_set(option.screen_border)
+            && Self::is_bool_option_not_set(option.hide_pointer))
     }
 
     fn option_has_non_terminal_login_field(option: &OptionMessage) -> bool {
@@ -6549,6 +6561,7 @@ impl Connection<'_> {
             || !Self::is_bool_option_not_set(option.disable_camera)
             || !Self::is_bool_option_not_set(option.show_my_cursor)
             || !Self::is_bool_option_not_set(option.screen_border)
+            || !Self::is_bool_option_not_set(option.hide_pointer)
     }
 
     fn option_has_any_field(option: &OptionMessage) -> bool {

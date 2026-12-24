@@ -32,7 +32,7 @@ Connect a keyboard or mouse to the phone by Bluetooth or USB. It works as soon a
 While you are connected, the PC's mouse pointer turns into a blue arrow and a blue border pulses around its screen. The border also shows at the edge of the picture on your phone; the blue arrow doesn't. The usual pointer comes back when you disconnect.
 
 - **Border, on the phone:** session menu > **Show / Hide the glowing border**, or the app's settings.
-- **Arrow on both sides:** session menu > **Show the arrow on both sides / only on this phone**, the floating button's **Input > PC arrow**, or the app's settings. When it is off, the PC keeps its usual pointer.
+- **Arrow on both sides:** session menu > **Show the arrow on both sides / only on this phone**, the floating button's **Input > PC arrow**, or the app's settings. When it is off, the PC shows no pointer at all while you are connected, also for someone sitting there. It comes back when you disconnect.
 - **Border, on the PC:** **Settings > General > Show a glowing border while connected**. When it is off there, the phone can't switch it on.
 
 ## Floating button

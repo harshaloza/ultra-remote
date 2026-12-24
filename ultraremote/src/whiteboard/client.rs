@@ -27,6 +27,7 @@ lazy_static! {
 struct Wanted {
     arrow: bool,
     border: bool,
+    no_pointer: bool,
 }
 
 struct Conn {
@@ -54,22 +55,26 @@ pub fn is_border_enabled() -> bool {
     hbb_common::config::option2bool(key, &hbb_common::config::Config::get_option(key))
 }
 
-/// Shows, for connection [k], its arrow and the border. It lasts until `unregister_whiteboard`.
+/// Shows, for connection [k], its arrow and the border, or takes this PC's pointer off the screen. It lasts
+/// until `unregister_whiteboard`.
 #[cfg(windows)]
-pub fn show(k: String, arrow: bool, border: bool) {
+pub fn show(k: String, arrow: bool, border: bool, no_pointer: bool) {
     register_whiteboard(k.clone());
     if let Some(conn) = CONNS.write().unwrap().get_mut(&k) {
-        conn.wanted = Wanted { arrow, border };
+        conn.wanted = Wanted { arrow, border, no_pointer };
     }
 }
 
 /// What the connections together ask for. The setting is read each time, so that a change counts at once.
 #[cfg(windows)]
-fn wanted() -> (bool, bool) {
+fn wanted() -> (bool, bool, bool) {
     let conns = CONNS.read().unwrap();
+    let arrow = conns.values().any(|c| c.wanted.arrow);
     (
         conns.values().any(|c| c.wanted.border) && is_border_enabled(),
-        conns.values().any(|c| c.wanted.arrow),
+        arrow,
+        // Someone else who is connected may want to see it.
+        !conns.is_empty() && conns.values().all(|c| c.wanted.no_pointer),
     )
 }
 
@@ -269,7 +274,7 @@ async fn start_whiteboard_() -> ResultType<()> {
     let mut timer = interval_at(tokio::time::Instant::now() + dur, dur);
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     #[cfg(windows)]
-    let (mut shown, mut shown_at) = ((false, false), None::<Instant>);
+    let (mut shown, mut shown_at) = ((false, false, false), None::<Instant>);
     loop {
         tokio::select! {
             res = rx.recv() => {
@@ -294,8 +299,8 @@ async fn start_whiteboard_() -> ResultType<()> {
                     // Again now and then: the drawing side ignores what comes before it is ready.
                     let now = wanted();
                     if now != shown || shown_at.map_or(true, |t| t.elapsed().as_secs() >= 2) {
-                        let (border, arrows) = now;
-                        let show = Data::Whiteboard(("".to_string(), CustomEvent::Show { border, arrows }));
+                        let (border, arrows, hide_pointer) = now;
+                        let show = Data::Whiteboard(("".to_string(), CustomEvent::Show { border, arrows, hide_pointer }));
                         if let Err(e) = stream.send(&show).await {
                             log::warn!("The border program has ended: {}", e);
                             super::restore_pointer(); // it had no chance to
