@@ -406,4 +406,4 @@ Checked: a test that every button sends exactly the keys written on it, and prev
 - Arrow speed (trackpad only), scroll speed and reversed scrolling (`input/PointerFeel.kt`): seven steps each, 0.4 to 2.5 times. Normal is what it was before.
 - Input > Speed in the floating menu, or More > Mouse speed, opens them in a panel beside the picture, so a change can be tried at once. They are in Settings too, and are remembered.
 
-Checked: the real gesture code with simulated fingers at several speeds and both directions, and previews. Not checked live yet.
+Checked: the real gesture code with simulated fingers at several speeds and both directions, and previews. The user reports that the settings work on the phone (2026-12-24).
