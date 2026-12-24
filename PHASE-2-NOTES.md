@@ -419,3 +419,4 @@ Checked: the real gesture code with simulated fingers at several speeds and both
 Checked: the whole engine against a simulated PC over real sockets (without encryption, which has no library for tests), and previews. Live with airplane mode on the phone (2026-12-24): lost at 12:31:40, back at 12:32:06 on the sixth try, and the PC logged "is recent session", so no new password was needed.
 
 That test also showed that RustDesk's public server refuses connections from another network unless the user is logged in, which this app can't do. A fresh Ultra Remote on Windows and a fresh app both start on that server, so set your own server on both sides (done on the user's PC and phone on 2026-12-24).
+After that, live on the own server: connected through its relay at 12:39:56, and when the phone changed networks at 12:40:38 the session was back within a second ("is recent session").
