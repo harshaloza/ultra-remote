@@ -71,7 +71,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     border = it; store.screenBorder = it
                 }
                 Spacer(Modifier.height(16.dp))
-                Toggle("Arrow on both sides", "The PC's pointer becomes a blue arrow, too. Off: only this phone shows our arrow.", arrowOnPc) {
+                Toggle("Arrow on both sides", "The PC's pointer becomes a blue arrow, too. Off: the PC shows no pointer while you are connected.", arrowOnPc) {
                     arrowOnPc = it; store.arrowOnPc = it
                 }
                 Spacer(Modifier.height(16.dp))

@@ -192,7 +192,7 @@ fun SessionMenu(
                 Icons.Filled.Mouse, if (status.arrowOnPc && status.borderSupported) "Show the arrow only on this phone" else "Show the arrow on both sides",
                 note = when {
                     !status.borderSupported -> "Needs the newest Ultra Remote on the PC"
-                    status.arrowOnPc -> "The PC gets its usual pointer back"
+                    status.arrowOnPc -> "The PC shows no pointer until you disconnect"
                     else -> "The PC's pointer becomes a blue arrow"
                 },
                 enabled = status.borderSupported,
