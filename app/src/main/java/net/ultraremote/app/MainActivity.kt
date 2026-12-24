@@ -16,6 +16,7 @@ import net.ultraremote.app.data.SettingsStore
 import net.ultraremote.app.input.PhysicalKeyHost
 import net.ultraremote.app.shortcut.PcShortcuts
 import net.ultraremote.app.ui.theme.UltraRemoteTheme
+import net.ultraremote.app.update.AppUpdater
 
 class MainActivity : ComponentActivity(), PhysicalKeyHost {
     override var onPhysicalKey: ((KeyEvent) -> Boolean)? = null
@@ -44,6 +45,11 @@ class MainActivity : ComponentActivity(), PhysicalKeyHost {
                 UltraRemoteApp(tapped.collectAsStateWithLifecycle().value, onTappedDone = { tapped.value = null })
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppUpdater.checkNowAndThen(this)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -90,6 +90,12 @@ PCs you have connected to are listed on the start screen. Open a PC's menu to re
 
 The app keeps the last picture on screen and connects again by itself. A session also goes on for up to 10 minutes while you use other apps.
 
+## Updates
+
+The app looks for a newer version on our GitHub page when you open it. If there is one, the start screen shows it: tap **Update**. The first time, Android may ask you to allow Ultra Remote to install apps, or to confirm. Your PCs and settings stay.
+
+You can also check under **Settings > About**, or switch the looking off there. The PC program is still updated by hand.
+
 ## Your own server
 
 1. Run `hbbs` and `hbbr` from the [RustDesk server](https://github.com/rustdesk/rustdesk-server) project on a computer that both devices can reach.

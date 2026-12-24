@@ -13,10 +13,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import net.ultraremote.app.ui.theme.mainButton
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.SettingsStore
 import net.ultraremote.app.protocol.rustdesk.RustDeskProtocolEngine
+import net.ultraremote.app.ui.connect.UpdateCard
 import net.ultraremote.app.ui.remote.PointerSettings
+import net.ultraremote.app.update.AppUpdater
+import net.ultraremote.app.update.UpdateState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,6 +35,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     var feel by remember { mutableStateOf(store.pointerFeel) }
     var border by remember { mutableStateOf(store.screenBorder) }
     var arrowOnPc by remember { mutableStateOf(store.arrowOnPc) }
+    var lookForUpdates by remember { mutableStateOf(store.lookForUpdates) }
+    val update by AppUpdater.state.collectAsStateWithLifecycle()
     var floating by remember { mutableStateOf(store.floatingButton) }
     val changed = host != ConnectionManager.rendezvousHost || key != ConnectionManager.serverKey
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -103,7 +110,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
                 Button(
-                    onClick = {
+                    colors = mainButton(), onClick = {
                         ConnectionManager.rendezvousHost = host
                         ConnectionManager.serverKey = key
                         store.serverHost = host
@@ -122,8 +129,28 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
             Section("About") {
                 Text("Ultra Remote $version", style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(12.dp))
+                UpdateSettings(update, lookForUpdates, { lookForUpdates = it; store.lookForUpdates = it }, { AppUpdater.check(context) }, { AppUpdater.install(context) })
+                Spacer(Modifier.height(12.dp))
                 Note("Free software under the GNU AGPL v3. Works with RustDesk and uses parts of it; not made or supported by RustDesk.")
             }
+        }
+    }
+}
+
+@Composable
+fun UpdateSettings(state: UpdateState, looking: Boolean, onLooking: (Boolean) -> Unit, onCheck: () -> Unit, onUpdate: () -> Unit) {
+    Toggle("Look for new versions", "Asks our GitHub page now and then. Nothing is installed until you tap Update.", looking, onLooking)
+    Spacer(Modifier.height(12.dp))
+    when (state) {
+        is UpdateState.Ready, is UpdateState.Loading, is UpdateState.Installing -> UpdateCard(state, onUpdate)
+        else -> {
+            OutlinedButton(
+                onClick = onCheck, enabled = state !is UpdateState.Checking,
+                shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (state is UpdateState.Checking) "Checking" else "Check for a new version") }
+            if (state is UpdateState.Newest) Note("You have the newest version.")
+            if (state is UpdateState.CheckFailed) Note(state.problem)
         }
     }
 }

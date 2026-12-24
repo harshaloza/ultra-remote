@@ -39,6 +39,15 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_ARROW_ON_PC, true)
         set(value) = prefs.edit().putBoolean(KEY_ARROW_ON_PC, value).apply()
 
+    /** Ask our GitHub page now and then whether there is a newer version of this app. */
+    var lookForUpdates: Boolean
+        get() = prefs.getBoolean(KEY_UPDATES, true)
+        set(value) = prefs.edit().putBoolean(KEY_UPDATES, value).apply()
+
+    var updateCheckedAt: Long
+        get() = prefs.getLong(KEY_UPDATE_CHECKED, 0)
+        set(value) = prefs.edit().putLong(KEY_UPDATE_CHECKED, value).apply()
+
     /** One floating button during a session, instead of the bar. */
     var floatingButton: Boolean
         get() = prefs.getBoolean(KEY_FLOATING, true)
@@ -64,6 +73,8 @@ class SettingsStore(context: Context) {
     private companion object {
         const val KEY_BORDER = "screen_border"
         const val KEY_ARROW_ON_PC = "arrow_on_pc"
+        const val KEY_UPDATES = "look_for_updates"
+        const val KEY_UPDATE_CHECKED = "update_checked_at"
         const val KEY_ARROW = "arrow_speed"
         const val KEY_SCROLL = "scroll_speed"
         const val KEY_REVERSED = "scroll_reversed"

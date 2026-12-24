@@ -378,7 +378,7 @@ Checked: tests and previews. On the phone (Galaxy A55, 2026-12-24) the user repo
 
 ## 2q. Our own arrow, and the floating button first
 
-- The mouse pointer in a session is the arrow of our logo (`PointerArrow.kt`): green, with a dark edge and a thin light one, so it shows on every background. It is only drawn on the phone; the pointer on the PC, and in screenshots and recordings, is not changed.
+- The mouse pointer in a session is the arrow of our logo (`PointerArrow.kt`): blue since 0.5.0 (before that green), with a dark edge and a thin light one, so it shows on every background. It is only drawn on the phone; the pointer on the PC, and in screenshots and recordings, is not changed.
 - The floating button is the default, and the first choice under More > Buttons. Someone who chose the bar keeps it.
 
 Checked: tests, and previews of the arrow on six backgrounds with its tip marked. The user approved the design (2026-12-24); no session has run with it yet.
@@ -502,3 +502,14 @@ Checked: tests, the simulated PC (its login, the cursor question, a lost and a s
 - The PC program's folder is now `ultraremote/`, and its files, details and About page carry our name. See `ultraremote/CHANGES.md` for what stays and why.
 
 Checked: tests, the simulated PC, and a pretend mouse and keyboard on the session's picture. The arrow and the border were drawn on this PC with the program's own drawing code: look, no focus taken, on and off, ending, a new connection taking over. Not checked yet: a session with the new PC program, and a real keyboard and mouse on the phone.
+
+## 3c. The app updates itself
+
+- `update/`: asks GitHub's API for the latest release when the app opens (not again within six hours while it runs), and only offers a higher version. It takes the first `.apk` of the release, from our own release address only, and only with the SHA-256 that GitHub gives for it.
+- Nothing is downloaded before the user taps Update. The file goes to Android's `PackageInstaller`, which refuses another app or another signing key. From Android 12 on, the app asks for doing it without a further question; Android decides.
+- For a new release: raise `versionCode` and `versionName`, sign with the same key as before, and tag it `v<versionName>`. If the signing key is lost, no installed app can be updated any more.
+
+## 3d. The Windows program's colours
+
+- The app's palette (`ui/theme/Theme.kt`) takes the blue and the greys of the Windows program's `MyTheme`, for both dark and light. Text colours keep a contrast of at least 4.5 to 1. The pointer on the phone has the blue of the one on the PC.
+- The icon is blue (#0058CC with #A6D0FF and white) on both sides.

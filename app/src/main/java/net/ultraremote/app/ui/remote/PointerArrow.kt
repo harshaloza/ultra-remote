@@ -22,11 +22,11 @@ fun DrawScope.pointerArrow(tip: Offset) = translate(tip.x, tip.y) {
     }
     drawPath(arrow, Color.White, style = Stroke(4.dp.toPx(), join = StrokeJoin.Round))
     drawPath(arrow, EDGE, style = Stroke(2.5.dp.toPx(), join = StrokeJoin.Round))
-    drawPath(arrow, GREEN)
+    drawPath(arrow, BLUE)
 }
 
 /** The same outline as in ic_session. */
 private val SHAPE = listOf(0f to 29.5f, 6.8f to 23.2f, 11.1f to 33.2f, 16.1f to 31f, 11.8f to 21.2f, 21f to 21.2f)
 private const val SCALE = 0.6f
-private val GREEN = Color(0xFF6FD8C8)
-private val EDGE = Color(0xFF06302A)
+private val BLUE = Color(0xFF1E88FF)
+private val EDGE = Color(0xFF00224D)

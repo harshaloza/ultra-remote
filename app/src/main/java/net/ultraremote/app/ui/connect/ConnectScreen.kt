@@ -49,11 +49,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import net.ultraremote.app.ui.theme.mainButton
 import net.ultraremote.app.R
 import net.ultraremote.app.data.matching
 import net.ultraremote.app.domain.model.RecentConnection
 import net.ultraremote.app.lock.LockedPassword
 import net.ultraremote.app.lock.askFingerprint
+import net.ultraremote.app.update.AppUpdater
+import net.ultraremote.app.update.UpdateState
 import net.ultraremote.app.wake.WakeAddress
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -88,6 +91,7 @@ fun ConnectScreen(
         onPauseOrDispose { }
     }
 
+    val update by AppUpdater.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(vm) {
         vm.notices.collect {
@@ -198,6 +202,10 @@ fun ConnectScreen(
                     IconButton(onClick = onOpenSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") }
                 }
                 Spacer(Modifier.height(20.dp))
+                if (update is UpdateState.Ready || update is UpdateState.Loading || update is UpdateState.Installing) {
+                    UpdateCard(update, { AppUpdater.install(context) }, Modifier.widthIn(max = MAX_WIDTH))
+                    Spacer(Modifier.height(20.dp))
+                }
                 ConnectForm(partnerId, password, passwordFocus, vm, canLock, canLock && partnerId in locked, save, { save = it }, ::connect)
                 Spacer(Modifier.height(28.dp))
             }
@@ -343,7 +351,7 @@ private fun ConnectForm(
                 Spacer(Modifier.height(12.dp))
             } else Spacer(Modifier.height(20.dp))
             Button(
-                onClick = connect,
+                colors = mainButton(), onClick = connect,
                 enabled = partnerId.isNotBlank(),
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth().height(52.dp),

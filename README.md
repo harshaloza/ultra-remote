@@ -62,6 +62,7 @@ Select a feature for detailed instructions.
 | [Privacy screen](Docs/UserGuide.md#privacy-screen) | Cover the PC's screen while you work, and block its keyboard and mouse. |
 | [Your PCs](Docs/UserGuide.md#your-pcs) | Names, favourites, search, home screen shortcuts and waking a sleeping PC. |
 | [Sign-in protection](Docs/UserGuide.md#sign-in-protection) | Two-factor codes, and saved passwords locked with your fingerprint. |
+| [Updates](Docs/UserGuide.md#updates) | The app finds new versions by itself and installs them with one tap. |
 | [Lost connections](Docs/UserGuide.md#lost-connections) | The session comes back by itself. On mobile data the picture adjusts to the network. |
 
 ## Your own server

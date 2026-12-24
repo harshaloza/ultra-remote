@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
+import net.ultraremote.app.ui.theme.mainButton
 import net.ultraremote.app.input.KeyboardController
 import net.ultraremote.app.terminal.CommandLine
 import net.ultraremote.app.terminal.CommandLine.Phase
@@ -147,7 +148,7 @@ fun CommandLineScreen(
             if (state.phase == Phase.ENDED) Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(state.message, textAlign = TextAlign.Center)
                 if (connected) Button(
-                    onClick = { commands.open(terminal.columns, terminal.rows) }, Modifier.padding(top = 12.dp),
+                    colors = mainButton(), onClick = { commands.open(terminal.columns, terminal.rows) }, modifier = Modifier.padding(top = 12.dp),
                 ) { Text("Start a new one") }
             } else if (open) Row(verticalAlignment = Alignment.CenterVertically) {
                 SpecialKeys(keyboard, Modifier.weight(1f).height(48.dp), commandLine = true)
@@ -276,8 +277,8 @@ private fun numbered(n: Int): Color = when {
 
 private fun step(n: Int) = if (n == 0) 0 else 55 + n * 40
 
-private val BACKGROUND = Color(0xFF0B100F)
-private val PLAIN = Color(0xFFD5DDDA)
+private val BACKGROUND = Color(0xFF121317)
+private val PLAIN = Color(0xFFDADCE2)
 /** Black, red, green, yellow, blue, magenta, cyan and white, then the same brighter. Blue is lighter than usual, to be readable. */
 private val COLOURS = listOf(
     0xFF1D2523, 0xFFE0564A, 0xFF4DB36A, 0xFFCFA63A, 0xFF5A8DEE, 0xFFB878D8, 0xFF46B3BE, 0xFFC5CECB,
