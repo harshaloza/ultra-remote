@@ -114,9 +114,12 @@ fun FloatingMenu(items: List<MenuItem>, place: ButtonPlace, onPlace: (ButtonPlac
         val density = LocalDensity.current.density
         val unit = density * MenuWheel.scale(area.height, density)
         val half = BUTTON.value / 2 * density
-        val room = minOf((MenuWheel.OUTER + 4) * unit, area.height / 2)
-        val home = place.middle(area, half + MARGIN.value * density, room)
+        val fromEdge = half + MARGIN.value * density
+        val room = MenuWheel.room(area.height, density, fromEdge)
+        val home = place.middle(area, fromEdge, room)
         val wheel = MenuWheel(home, place.right, area, unit, items.map { it.children.size })
+        // Gestures outlive the layout they started in, so they must ask for everything through this.
+        // Always write now.home, never home inside now.run { }: that is the old one from outside.
         val now by rememberUpdatedState(Current(area, half, room, home, wheel, items, onPlace))
 
         fun item(t: Target?): MenuItem? = t?.let { now.items.getOrNull(it.item) }?.let { if (t.child == null) it else it.children.getOrNull(t.child) }
@@ -196,7 +199,7 @@ fun FloatingMenu(items: List<MenuItem>, place: ButtonPlace, onPlace: (ButtonPlac
                         val down = awaitFirstDown()
                         down.consume()
                         touches++
-                        val corner = { now.run { home - Offset(half, half) } }
+                        val corner = { now.home - Offset(now.half, now.half) }
                         var moved: Offset? = null
                         val early = withTimeoutOrNull(HOLD_MS) {
                             while (true) {
@@ -212,11 +215,12 @@ fun FloatingMenu(items: List<MenuItem>, place: ButtonPlace, onPlace: (ButtonPlac
                         } ?: false
                         when {
                             moved != null && !open -> {
-                                fun follow(p: Offset) = now.run {
-                                    val to = home + p - down.position
+                                fun follow(p: Offset) {
+                                    val to = now.home + p - down.position
+                                    val edge = now.half
                                     dragged = Offset(
-                                        to.x.coerceIn(half, (area.width - half).coerceAtLeast(half)),
-                                        to.y.coerceIn(half, (area.height - half).coerceAtLeast(half)),
+                                        to.x.coerceIn(edge, (now.area.width - edge).coerceAtLeast(edge)),
+                                        to.y.coerceIn(edge, (now.area.height - edge).coerceAtLeast(edge)),
                                     )
                                 }
                                 try {
@@ -228,7 +232,7 @@ fun FloatingMenu(items: List<MenuItem>, place: ButtonPlace, onPlace: (ButtonPlac
                                         if (!c.pressed) break
                                     }
                                 } finally {
-                                    dragged?.let { d -> now.run { onPlace(ButtonPlace.near(d, area, room)) } }
+                                    dragged?.let { now.onPlace(ButtonPlace.near(it, now.area, now.room)) }
                                     dragged = null
                                 }
                             }
@@ -334,5 +338,5 @@ private val MARGIN = 8.dp
 private val LABEL_WIDTH = 60.dp
 private val LABEL_HEIGHT = 44.dp
 private const val STEPS = 24
-private const val HOLD_MS = 250L
+private const val HOLD_MS = 350L
 private const val IDLE_MS = 4_000L

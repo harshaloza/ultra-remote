@@ -366,3 +366,12 @@ On the phone (Galaxy A55, 2026-12-24): the picture is at the top, the button sho
 - On a low screen the wheel gets smaller, and very small ones leave the names out.
 
 Checked: a film of the bug on the phone; tests of the wheel on four screen sizes, both sides; previews that tap, hold, slide into the second ring and drag step by step. Not checked live yet.
+
+### Second dragging fix
+
+- Live, the first drag worked but the next one started with a jump of about 470 px. In `now.run { home }` Kotlin takes the outer `home`, so the gesture kept using the place the button had when the session opened. Sliding over the wheel had the same fault. The test only dragged once; it now drags and chooses again from three new places.
+- The button can rest anywhere along the side. Near the top or bottom the half circle becomes a larger quarter circle.
+- Holding opens the menu after 350 ms instead of 250, so a slow start of a drag does not open it.
+- Every session starts with the trackpad, and it is the first choice under Input.
+
+Checked: tests and previews. Not checked live yet.

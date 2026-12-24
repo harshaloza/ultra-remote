@@ -112,7 +112,7 @@ fun RemoteScreen(
     val status by vm.status.collectAsStateWithLifecycle()
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val connected = status.state == SessionState.CONNECTED
-    var trackpad by rememberSaveable { mutableStateOf(false) }
+    var trackpad by rememberSaveable { mutableStateOf(true) }
     var keyboardOpen by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
@@ -300,8 +300,8 @@ fun RemoteScreen(
                 MenuItem(
                     "Input", Icons.Filled.TouchApp, control,
                     children = listOf(
-                        MenuItem("Touch", Icons.Filled.TouchApp, on = !trackpad) { trackpad = false },
                         MenuItem("Trackpad", Icons.Filled.Mouse, on = trackpad) { trackpad = true },
+                        MenuItem("Touch", Icons.Filled.TouchApp, on = !trackpad) { trackpad = false },
                     ),
                 ),
                 MenuItem("Keys", Icons.Filled.Keyboard, control, on = keyRow) { keyboardOpen = !keyboardOpen },

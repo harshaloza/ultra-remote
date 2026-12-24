@@ -18,7 +18,7 @@ class FloatingMenuTest {
         for (area in listOf(Size(411f, 842f), Size(842f, 387f), Size(411f, 470f), Size(842f, 180f)))
             for (right in listOf(true, false)) for (down in listOf(0f, 0.5f, 1f)) {
                 val unit = MenuWheel.scale(area.height, 1f)
-                val room = minOf((MenuWheel.OUTER + 4) * unit, area.height / 2)
+                val room = MenuWheel.room(area.height, 1f, 36f)
                 check(area, MenuWheel(ButtonPlace(right, down).middle(area, 36f, room), right, area, unit, children))
             }
     }
@@ -38,10 +38,17 @@ class FloatingMenuTest {
         }
     }
 
+    @Test fun choices_are_never_too_narrow_for_a_finger() = everywhere { area, wheel ->
+        if (area.height > 340) wheel.first.forEach {
+            val width = it.sweep * Math.PI / 180 * (it.inner + it.outer) / 2
+            assertTrue("$area ${wheel.middle} $width", width > 42)
+        }
+    }
+
     @Test fun the_button_itself_and_far_away_choose_nothing() = everywhere { _, wheel ->
         assertNull(wheel.at(wheel.middle, null))
         assertNull(wheel.at(wheel.middle, 0))
-        assertNull(wheel.at(wheel.point(0f, 330f), null))
+        assertNull(wheel.at(wheel.point(0f, 700f), null))
         assertNull(wheel.at(wheel.point(180f, 100f), null))
     }
 
