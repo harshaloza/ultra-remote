@@ -1,0 +1,98 @@
+# Ultra Remote user guide
+
+[Back to the README](../README.md)
+
+During a session, open the choices with the **floating button**, or with **More** for the full session menu.
+
+## Touch and trackpad
+
+Choose under **Input** on the floating button.
+
+| | Trackpad | Touch |
+| :--- | :--- | :--- |
+| Move the arrow | Slide one finger | It goes where you touch |
+| Click | Tap anywhere | Tap the spot |
+| Right click | Tap with two fingers | Hold the spot, or tap with two fingers |
+| Drag | Hold, then slide | Slide one finger |
+| Scroll | Slide two fingers | Slide two fingers |
+| Zoom | Pinch | Pinch |
+
+Set the arrow speed, scroll speed and scroll direction under **Input > Speed** or in the app's settings.
+
+## Real keyboard and mouse
+
+Connect a keyboard or mouse to the phone by Bluetooth or USB. It works as soon as the PC's picture is in front.
+
+- Keys are sent by their place on the keyboard, so the PC's own keyboard language decides what they type.
+- Volume, Back and some combinations that Android uses itself, such as with the Win key, stay with the phone. Use **Shortcuts** for those.
+- When the picture is enlarged, move the mouse to an edge to see more.
+
+## Blue arrow and glowing border
+
+While you are connected, the PC's screen shows a blue arrow where you point and a glowing blue border. They don't appear in the picture on your phone.
+
+- **On the phone:** session menu > **Show / Hide the glowing border**, or the app's settings.
+- **On the PC:** **Settings > General > Show a glowing border while connected**. When it is off there, the phone can't switch it on.
+
+## Floating button
+
+Tap it to open the half circle and tap a choice, or hold it and slide to one. Drag it to move it. If you prefer a bar with buttons, choose **More > Buttons > Bar**.
+
+## Windows shortcuts
+
+**Input > Shortcuts** opens a panel with copy, paste, undo, switching windows, showing the desktop and more.
+
+Lock, restart, Task Manager and Ctrl+Alt+Del are in the session menu. Task Manager and Ctrl+Alt+Del need Ultra Remote to be installed on the PC. After locking or restarting a PC where it is only started, someone has to sign in there.
+
+## Files
+
+**Files** shows the PC's folders. Save a file or folder to the phone, or send some to the open folder. If the connection breaks, the copy can go on where it stopped, as long as the app keeps running.
+
+## Copy and paste
+
+Copy text or a picture on one device, then paste it on the other. Switch this off in the app's settings under **Share what you copy**.
+
+## Sound and voice call
+
+The PC's sound plays on the phone. On mobile data it starts muted, to keep the picture smooth.
+
+**Actions > Call** rings at the PC, and someone there has to accept. It needs Android 10 or later on the phone.
+
+## Chat
+
+**Chat** opens a conversation with the person at the PC. While you are in another app, a notification shows new messages.
+
+## Command line
+
+**Input > Command** opens PowerShell on the PC without using its screen. It has the rights of the user signed in there. Pasting several lines asks first, because each may run right away. The command line ends with the session.
+
+## Screenshots and recording
+
+**Actions > Screenshot** and **Actions > Record** save to the phone. Recordings include the PC's sound unless it is off, but not what is said in a call.
+
+## Privacy screen
+
+**Actions > Privacy** covers the PC's screens and blocks its keyboard and mouse while you go on working. It needs Windows 10 version 2004 or later. Someone at the PC can end it with **Ctrl + P**. If the connection is lost, the screen may become visible.
+
+## Your PCs
+
+PCs you have connected to are listed on the start screen. Open a PC's menu to rename it, add it to the home screen or set up waking. The star keeps it at the top.
+
+**Waking** needs a PC that sleeps, is connected to the router by cable and allows Wake-on-LAN. The phone has to be in the same network.
+
+## Sign-in protection
+
+- **Two-factor code:** switch it on in the PC program under **Settings > Security**. The app then asks for a code from your authenticator app.
+- **Fingerprint:** tick **Save, locked with my fingerprint** when connecting. Use this with a permanent password, because the one-time password changes.
+
+## Lost connections
+
+The app keeps the last picture on screen and connects again by itself. A session also goes on for up to 10 minutes while you use other apps.
+
+## Your own server
+
+1. Run `hbbs` and `hbbr` from the [RustDesk server](https://github.com/rustdesk/rustdesk-server) project on a computer that both devices can reach.
+2. On the PC, open **Settings > Network** and enter the server's address and public key.
+3. In the app, open **Settings** and enter the same address and key.
+
+Never share the server's private key (`id_ed25519`).

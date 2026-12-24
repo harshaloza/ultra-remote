@@ -1,4 +1,6 @@
-# Phase 2 — Live RustDesk session: status & verification notes
+# Development notes
+
+How each part works, what was checked and what wasn't, in the order it was built.
 
 **Build:** `app-debug.apk` (18.8 MB), `assembleDebug` green, 4/4 JVM unit tests passing, libsodium + JNA
 native libraries bundled for arm64-v8a, armeabi-v7a, x86_64.
@@ -22,7 +24,7 @@ JVM unit tests (`app/src/test`): varint framing round-trip, password-hash determ
 ## Verified on-device, 2026-12-23 (emulator + public server + a self-hosted hbbs/hbbr with a real online host)
 
 Against `rs-ny.rustdesk.com` and a self-hosted `hbbs`/`hbbr` on the same machine with a live RustDesk
-host (ID 246813579) registered on it, the following are confirmed working end to end:
+host registered on it, the following are confirmed working end to end:
 
 - App installs, launches, renders Connect/Remote/Settings; libsodium loads (no `UnsatisfiedLink`).
 - **Framing** — RustDesk `BytesCodec` (the original varint was the bug): verified by a real
@@ -40,8 +42,7 @@ host (ID 246813579) registered on it, the following are confirmed working end to
 
 ### UPDATE — full encrypted session handshake VERIFIED against a real RustDesk host (real phone, self-hosted server)
 
-Driving a real Android phone (Galaxy A55) as controller against the Windows RustDesk host (ID
-246813579) on a self-hosted hbbs/hbbr, the complete connection protocol now works end to end,
+Driving a real Android phone (Galaxy A55) as controller against the Windows RustDesk host  on a self-hosted hbbs/hbbr, the complete connection protocol now works end to end,
 confirmed by the app's own logs AND the host's logs:
 
 - **Relay pairing:** hbbr logs `Relayrequest <uuid> ... got paired` (host ↔ phone). Two fixes made
@@ -135,8 +136,7 @@ This client is **interoperable with RustDesk and derived from RustDesk's AGPL-3.
 `.proto` schemas under `app/src/main/proto/` are copied from RustDesk, and the handshake/auth logic
 follows RustDesk source. Distributing this app therefore carries **AGPL-3.0** obligations (offer
 corresponding source under AGPL, including to users who interact with it over a network). This is
-legitimate open-source reuse — unlike the original UltraViewer-impersonation goal (see
-the first analysis) — but it is strong copyleft. If a non-copyleft result is required, switch
+legitimate open-source reuse — unlike the original UltraViewer-impersonation goal  — but it is strong copyleft. If a non-copyleft result is required, switch
 the protocol module to VNC/RFB (BSD-style); the UI and architecture are protocol-agnostic and would
 be reused unchanged.
 
@@ -178,8 +178,8 @@ the next step is our own server, reached over Tailscale (already running on the 
 
 ### Phase 2e: own server over Tailscale (2026-12-23)
 
-PC RustDesk and the phone app both use hbbs/hbbr on this PC at its Tailscale address (100.64.0.1);
-hbbs runs with `-k _ -r 100.64.0.1:21117`. Both devices must have Tailscale on. The server was started
+PC RustDesk and the phone app both use hbbs/hbbr on this PC at its Tailscale address;
+hbbs runs with `-k _ -r <PC's Tailscale address>:21117`. Both devices must have Tailscale on. The server was started
 by hand and does not survive a reboot. Session verified at 21:17 on Wi-Fi through Tailscale: 25-28 fps.
 Mobile data: connected at 21:19:53 with Wi-Fi off (cap applied), but the phone's Samsung "auto turn on
 Wi-Fi" feature restored Wi-Fi within about 5-10 s, so no usable mobile frame rate yet. Test away from home.
