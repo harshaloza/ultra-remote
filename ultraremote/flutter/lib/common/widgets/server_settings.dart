@@ -1,58 +1,11 @@
-import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
-import 'package:flutter_hbb/common/widgets/api_server_warning.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
-import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:get/get.dart';
 
 import '../../common.dart';
 import '../../models/platform_model.dart';
-
-void _showSuccess() {
-  showToast(translate("Successful"));
-}
-
-void setTemporaryPasswordLengthDialog(
-    OverlayDialogManager dialogManager) async {
-  List<String> lengths = ['6', '8', '10'];
-  String length = await bind.mainGetOption(key: "temporary-password-length");
-  var index = lengths.indexOf(length);
-  if (index < 0) index = 0;
-  length = lengths[index];
-  dialogManager.show((setState, close, context) {
-    setLength(newValue) {
-      final oldValue = length;
-      if (oldValue == newValue) return;
-      setState(() {
-        length = newValue;
-      });
-      bind.mainSetOption(key: "temporary-password-length", value: newValue);
-      bind.mainUpdateTemporaryPassword();
-      Future.delayed(Duration(milliseconds: 200), () {
-        close();
-        _showSuccess();
-      });
-    }
-
-    return CustomAlertDialog(
-      title: Text(translate("Set one-time password length")),
-      content: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: lengths
-              .map(
-                (value) => Row(
-                  children: [
-                    Text(value),
-                    Radio(
-                        value: value, groupValue: length, onChanged: setLength),
-                  ],
-                ),
-              )
-              .toList()),
-    );
-  }, backDismiss: true, clickMaskDismiss: true);
-}
 
 void showServerSettings(OverlayDialogManager dialogManager,
     void Function(VoidCallback) setState) async {
@@ -75,18 +28,15 @@ void showServerSettingsWithValue(
   var isInProgress = false;
   final idCtrl = TextEditingController(text: serverConfig.idServer);
   final relayCtrl = TextEditingController(text: serverConfig.relayServer);
-  final apiCtrl = TextEditingController(text: serverConfig.apiServer);
   final keyCtrl = TextEditingController(text: serverConfig.key);
 
   RxString idServerMsg = ''.obs;
   RxString relayServerMsg = ''.obs;
-  RxString apiServerMsg = ''.obs;
 
-  final controllers = [idCtrl, relayCtrl, apiCtrl, keyCtrl];
+  final controllers = [idCtrl, relayCtrl, keyCtrl];
   final errMsgs = [
     idServerMsg,
     relayServerMsg,
-    apiServerMsg,
   ];
 
   dialogManager.show((setState, close, context) {
@@ -100,7 +50,6 @@ void showServerSettingsWithValue(
           ServerConfig(
               idServer: idCtrl.text.trim(),
               relayServer: relayCtrl.text.trim(),
-              apiServer: apiCtrl.text.trim(),
               key: keyCtrl.text.trim()));
       setState(() {
         isInProgress = false;
@@ -164,32 +113,6 @@ void showServerSettingsWithValue(
                         relayServerMsg.value),
                     SizedBox(height: 8),
                   ],
-                  buildField(
-                    translate('API Server'),
-                    apiCtrl,
-                    apiServerMsg.value,
-                    validator: (v) {
-                      if (v != null && v.isNotEmpty) {
-                        if (!(v.startsWith('http://') ||
-                            v.startsWith("https://"))) {
-                          return translate("invalid_http");
-                        }
-                      }
-                      return null;
-                    },
-                  ),
-                  Padding(
-                    padding: EdgeInsetsDirectional.only(
-                      start: isDesktop || isWeb ? labelWidth + labelSpacing : 0,
-                    ),
-                    child: ApiServerWarning(
-                      controller: apiCtrl,
-                      idController: idCtrl,
-                      message: translate('api_server_connection_tip'),
-                      emptyMessage: translate('api_server_empty_tip'),
-                    ),
-                  ),
-                  SizedBox(height: 8),
                   buildField('Key', keyCtrl, ''),
                   if (isInProgress)
                     Padding(
@@ -248,28 +171,4 @@ TextFormField serverSettingsTextFormField({
     enableIMEPersonalizedLearning: false,
     spellCheckConfiguration: const SpellCheckConfiguration.disabled(),
   );
-}
-
-void setPrivacyModeDialog(
-  OverlayDialogManager dialogManager,
-  List<TToggleMenu> privacyModeList,
-  RxString privacyModeState,
-) async {
-  dialogManager.dismissAll();
-  dialogManager.show((setState, close, context) {
-    return CustomAlertDialog(
-      title: Text(translate('Privacy mode')),
-      content: Column(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: privacyModeList
-              .map((value) => CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    title: value.child,
-                    value: value.value,
-                    onChanged: value.onChanged,
-                  ))
-              .toList()),
-    );
-  }, backDismiss: true, clickMaskDismiss: true);
 }
