@@ -23,16 +23,7 @@ pub use self::rendezvous_mediator::*;
 pub mod common;
 #[cfg(not(any(target_os = "ios")))]
 pub mod ipc;
-#[cfg(not(any(
-    target_os = "android",
-    target_os = "ios",
-    feature = "flutter"
-)))]
-pub mod ui;
-pub(crate) mod update_metadata;
 pub(crate) mod update_hash;
-#[cfg(target_os = "macos")]
-mod manual_update;
 mod version;
 pub use version::*;
 #[cfg(any(target_os = "android", target_os = "ios", feature = "flutter"))]
@@ -59,9 +50,6 @@ mod tray;
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 mod whiteboard;
-
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
-mod updater;
 
 mod ui_cm_interface;
 mod ui_interface;

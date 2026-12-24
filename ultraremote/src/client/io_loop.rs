@@ -2614,13 +2614,10 @@ impl<T: InvokeUiSession> Remote<T> {
                     _ => {}
                 },
                 Some(message::Union::MessageBox(msgbox)) => {
-                    let mut link = msgbox.link;
-                    if let Some(v) = config::HELPER_URL.get(&link as &str) {
-                        link = v.to_string();
-                    } else {
-                        log::warn!("Message box ignore link {} for security", &link);
-                        link = "".to_string();
+                    if !msgbox.link.is_empty() {
+                        log::warn!("Message box ignore link {} for security", &msgbox.link);
                     }
+                    let link = "".to_string();
                     self.handler
                         .msgbox(&msgbox.msgtype, &msgbox.title, &msgbox.text, &link);
                 }

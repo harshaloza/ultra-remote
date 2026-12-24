@@ -540,8 +540,6 @@ pub enum Data {
     #[cfg(target_os = "windows")]
     PortForwardSessionCount(Option<usize>),
     SocksWs(Option<Box<(Option<config::Socks5Server>, String)>>),
-    #[cfg(target_os = "macos")]
-    HasNoActiveConns(Option<bool>),
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     Whiteboard((String, crate::whiteboard::CustomEvent)),
     ControlPermissionsRemoteModify(Option<bool>),
@@ -1275,22 +1273,12 @@ async fn handle(data: Data, stream: &mut Connection) {
                     .await
             );
         }
-        #[cfg(target_os = "macos")]
-        Data::HasNoActiveConns(None) => {
-            allow_err!(
-                stream
-                    .send(&Data::HasNoActiveConns(Some(
-                        crate::updater::has_no_active_conns()
-                    )))
-                    .await
-            );
-        }
         #[cfg(all(
             feature = "flutter",
             not(any(target_os = "android", target_os = "ios"))
         ))]
         Data::ControllingSessionCount(count) => {
-            crate::updater::update_controlling_session_count(count);
+            let _ = count;
         }
         #[cfg(target_os = "linux")]
         Data::TerminalSessionCount(_) => {
@@ -2115,7 +2103,10 @@ pub async fn get_rendezvous_server(ms_timeout: u64) -> (String, Vec<String>) {
     if let Ok(Some(v)) = get_config_async("rendezvous_server", ms_timeout).await {
         let mut urls = v.split(",");
         let a = urls.next().unwrap_or_default().to_owned();
-        let b: Vec<String> = urls.map(|x| x.to_owned()).collect();
+        let b: Vec<String> = urls
+            .filter(|x| !x.is_empty())
+            .map(|x| x.to_owned())
+            .collect();
         (a, b)
     } else {
         (
@@ -2235,7 +2226,11 @@ pub async fn get_nat_type(ms_timeout: u64) -> i32 {
 
 pub async fn get_rendezvous_servers(ms_timeout: u64) -> Vec<String> {
     if let Ok(Some(v)) = get_config_async("rendezvous_servers", ms_timeout).await {
-        return v.split(',').map(|x| x.to_owned()).collect();
+        return v
+            .split(',')
+            .filter(|x| !x.is_empty())
+            .map(|x| x.to_owned())
+            .collect();
     }
     return Config::get_rendezvous_servers();
 }

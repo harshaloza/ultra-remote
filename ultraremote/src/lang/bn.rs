@@ -186,7 +186,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Connection failed due to inactivity", "নিষ্ক্রিয়তার কারণে স্বয়ংক্রিয়ভাবে সংযোগ বিচ্ছিন্ন হয়েছে"),
         ("upgrade_rustdesk_server_pro_to_{}_tip", "অনুগ্রহ করে RustDesk Server Pro-কে {} বা তার পরের সংস্করণে আপগ্রেড করুন!"),
         ("pull_group_failed_tip", "গ্রুপ রিফ্রেশ করা যায়নি"),
-        ("doc_fix_wayland", "https://rustdesk.com/docs/en/client/linux/#x11-required"),
+        ("doc_fix_wayland", ""),
         ("display_is_plugged_out_msg", "ডিসপ্লেটি খুলে ফেলা হয়েছে, প্রথম ডিসপ্লেতে বদলে যান।"),
         ("id_input_tip", "আপনি একটি ID, সরাসরি IP, অথবা পোর্টসহ ডোমেইন (<domain>:<port>) লিখতে পারেন।\nঅন্য সার্ভারের ডিভাইসে প্রবেশ করতে চাইলে সার্ভারের ঠিকানা যোগ করুন (<id>@<server_address>?key=<key_value>), উদাহরণস্বরূপ,\n9123456234@192.168.16.1:21117?key=5Qbwsde3unUcJBtrx9ZkvUmwFNoExHzpryHuPUdqlWM=.\nপাবলিক সার্ভারের ডিভাইসে প্রবেশ করতে চাইলে \"<id>@public\" লিখুন, পাবলিক সার্ভারের জন্য key লাগবে না।\n\nপ্রথম সংযোগেই রিলে সংযোগ ব্যবহারে বাধ্য করতে চাইলে ID-র শেষে \"/r\" যোগ করুন, উদাহরণস্বরূপ, \"9123456234/r\"।"),
         ("privacy_mode_impl_mag_tip", "মোড 1"),

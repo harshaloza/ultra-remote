@@ -332,10 +332,6 @@ impl RendezvousMediator {
             }
         }
         crate::hbbs_http::sync::start();
-        #[cfg(target_os = "windows")]
-        if crate::platform::is_installed() && crate::is_server() {
-            crate::updater::start_auto_update();
-        }
         check_zombie();
         let server = new_server();
         if config::option2bool("stop-service", &Config::get_option("stop-service")) {
@@ -437,8 +433,6 @@ impl RendezvousMediator {
 
         let mut timer = crate::rustdesk_interval(interval(crate::TIMER_OUT));
         const MIN_REG_TIMEOUT: i64 = 3_000;
-        const MAX_REG_TIMEOUT: i64 = 30_000;
-        let mut reg_timeout = MIN_REG_TIMEOUT;
         const MAX_FAILS1: i64 = 2;
         const MAX_FAILS2: i64 = 4;
         const DNS_INTERVAL: i64 = 60_000;
@@ -452,7 +446,6 @@ impl RendezvousMediator {
             let mut update_latency = || {
                 last_register_resp = Some(Instant::now());
                 fails = 0;
-                reg_timeout = MIN_REG_TIMEOUT;
                 let mut latency = last_register_sent
                     .map(|x| x.elapsed().as_micros() as i64)
                     .unwrap_or(0);
@@ -507,14 +500,7 @@ impl RendezvousMediator {
                     }
                     let now = Some(Instant::now());
                     let expired = last_register_resp.map(|x| x.elapsed().as_millis() as i64 >= REG_INTERVAL).unwrap_or(true);
-                    let timeout = last_register_sent.map(|x| x.elapsed().as_millis() as i64 >= reg_timeout).unwrap_or(false);
-                    // temporarily disable exponential backoff for android before we add wakeup trigger to force connect in android
-                    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-                    if crate::using_public_server() { // only turn on this for public server, may help DDNS self-hosting user.
-                        if timeout && reg_timeout < MAX_REG_TIMEOUT {
-                            reg_timeout += MIN_REG_TIMEOUT;
-                        }
-                    }
+                    let timeout = last_register_sent.map(|x| x.elapsed().as_millis() as i64 >= MIN_REG_TIMEOUT).unwrap_or(false);
                     if timeout || (last_register_sent.is_none() && expired) {
                         if timeout {
                             fails += 1;

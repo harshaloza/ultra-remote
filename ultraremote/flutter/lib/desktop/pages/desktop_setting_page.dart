@@ -1788,13 +1788,13 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
                     kOptionAllowWebSocket),
               if (!isWeb)
                 futureBuilder(
-                  future: bind.mainIsUsingPublicServer(),
-                  hasData: (isUsingPublicServer) {
+                  future: bind.mainHasNoServer(),
+                  hasData: (noServer) {
                     final insecureTls =
                         mainGetBoolOptionSync(kOptionAllowInsecureTLSFallback);
                     final disableUdp = !outgoingOnly &&
                         bind.mainGetOptionSync(key: kOptionDisableUdp) == 'Y';
-                    if (isUsingPublicServer || (!insecureTls && !disableUdp)) {
+                    if (noServer || (!insecureTls && !disableUdp)) {
                       return Offstage();
                     } else {
                       return Column(
