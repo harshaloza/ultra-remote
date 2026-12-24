@@ -7,7 +7,7 @@ import java.io.IOException
 import java.net.Socket
 
 /**
- * Plain TCP implementation of [Transport] with RustDesk-style varint framing.
+ * Plain TCP implementation of [Transport] with varint framing.
  * Used directly for the relay path and, once a hole-punch succeeds, for the direct P2P socket.
  */
 open class TcpTransport : Transport {

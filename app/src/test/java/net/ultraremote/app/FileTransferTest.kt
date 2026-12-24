@@ -7,9 +7,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import net.ultraremote.app.files.*
 import net.ultraremote.app.proto.*
-import net.ultraremote.app.protocol.rustdesk.FileLink
-import net.ultraremote.app.protocol.rustdesk.RustDeskFiles
-import net.ultraremote.app.protocol.rustdesk.RustDeskSession
+import net.ultraremote.app.protocol.pc.FileLink
+import net.ultraremote.app.protocol.pc.PcFiles
+import net.ultraremote.app.protocol.pc.PcSession
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -21,7 +21,7 @@ import kotlin.random.Random
 
 private class Half(val size: Long, val time: Long, var data: ByteArray)
 
-/** Follows the host's rules in rustdesk libs/base/src/fs.rs and src/ui_cm_interface.rs. */
+/** Follows the host's rules in ultraremote/libs/base/src/fs.rs and src/ui_cm_interface.rs. */
 private class FakePc(before: FakePc? = null, override val windows: Boolean = true) : FileLink {
     val disk: ConcurrentHashMap<String, ByteArray> = before?.disk ?: ConcurrentHashMap()
     val times: ConcurrentHashMap<String, Long> = before?.times ?: ConcurrentHashMap()
@@ -199,7 +199,7 @@ private class Saved : SaveTarget {
 
 class FileTransferTest {
     private val pc = FakePc()
-    private val files = RustDeskFiles({ pc })
+    private val files = PcFiles({ pc })
 
     @After fun end() = files.close()
 
@@ -396,8 +396,8 @@ class FileTransferTest {
     }
 
     @Test fun the_file_login_belongs_to_the_session() {
-        val l = RustDeskSession.buildFileLogin("123", byteArrayOf(1), "me", "Phone", 77)
-        val main = RustDeskSession.buildLoginRequest("123", byteArrayOf(1), "me", "Phone", 77)
+        val l = PcSession.buildFileLogin("123", byteArrayOf(1), "me", "Phone", 77)
+        val main = PcSession.buildLoginRequest("123", byteArrayOf(1), "me", "Phone", 77)
         assertTrue(l.hasFileTransfer())
         assertFalse(main.hasFileTransfer())
         assertEquals(listOf(main.sessionId, main.myId, main.myName), listOf(l.sessionId, l.myId, l.myName))
@@ -452,7 +452,7 @@ class FileTransferTest {
     @Test fun asks_once_for_a_folder() {
         for (replace in listOf(true, false)) {
             val pc = FakePc()
-            val files = RustDeskFiles({ pc })
+            val files = PcFiles({ pc })
             val home = "C:\\Users\\me\\Trip"
             pc.disk["$home\\a.bin"] = byteArrayOf(1)
             pc.disk["$home\\c.bin"] = byteArrayOf(3)
@@ -491,11 +491,11 @@ class FileTransferTest {
     // --- Going on after an interruption ---
 
     /** Breaks the connection after [breakAt] blocks, connects again and goes on, until it is through. */
-    private fun interrupted(breakAt: Int, sameSession: Boolean, start: (RustDeskFiles) -> Unit, before: FakePc): Pair<FakePc, Transfer> {
-        val shelf = RustDeskFiles.Shelf()
+    private fun interrupted(breakAt: Int, sameSession: Boolean, start: (PcFiles) -> Unit, before: FakePc): Pair<FakePc, Transfer> {
+        val shelf = PcFiles.Shelf()
         var pc = before
         pc.blocksLeft = breakAt
-        var files = RustDeskFiles({ pc }, { shelf })
+        var files = PcFiles({ pc }, { shelf })
         fun wait(what: (FilesState) -> Boolean) = runBlocking { withTimeout(5_000) { files.state.first(what) } }
         try {
             files.open()
@@ -509,7 +509,7 @@ class FileTransferTest {
                 pc = FakePc(pc).also { it.blocksLeft = breakAt }
                 if (!sameSession) {
                     files.close()
-                    files = RustDeskFiles({ pc }, { shelf })
+                    files = PcFiles({ pc }, { shelf })
                 }
                 files.open()
                 wait { it.connected && it.transfers.isNotEmpty() }
@@ -566,7 +566,7 @@ class FileTransferTest {
         pc.disk[path] = b
         pc.blocksLeft = 2
         val pcs = mutableListOf(pc)
-        val files = RustDeskFiles({ pcs.last() })
+        val files = PcFiles({ pcs.last() })
         fun wait(what: (FilesState) -> Boolean) = runBlocking { withTimeout(5_000) { files.state.first(what) } }
         files.open()
         pc.dir("C:\\Users\\me")

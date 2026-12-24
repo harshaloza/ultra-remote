@@ -9,7 +9,7 @@ import net.ultraremote.app.input.InputEvent.Modifier
 import net.ultraremote.app.input.PhysicalKeyboard
 import net.ultraremote.app.proto.ControlKey
 import net.ultraremote.app.proto.KeyboardMode
-import net.ultraremote.app.protocol.rustdesk.InputMapper
+import net.ultraremote.app.protocol.pc.InputMapper
 import net.ultraremote.app.ui.remote.Viewport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

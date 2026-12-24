@@ -5,7 +5,7 @@ import 'package:flutter_hbb/generated_bridge.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _Binding extends Fake implements RustdeskImpl {
+class _Binding extends Fake implements UltraremoteImpl {
   @override
   String translate(
           {required String name, required String locale, dynamic hint}) =>

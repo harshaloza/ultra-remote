@@ -1,6 +1,5 @@
 # Builds Ultra Remote for Windows (ultraremote/) as one self-contained program.
-# Follows the x86_64 job of RustDesk's own .github/workflows/flutter-build.yml, with the same tool
-# versions and checksums. Not signed. Runs only when started by hand, because it uses the account's Actions minutes.
+# The downloads are pinned by version or checksum. Not signed. Runs only when started by hand, because it uses the account's Actions minutes.
 name: Build Windows program
 
 on:
@@ -62,8 +61,10 @@ jobs:
           sed -i -e 's/extended_text: 14.0.0/extended_text: 13.0.0/g' flutter/pubspec.yaml
           git apply --directory=ultraremote .github/patches/flutter_3.22_bridge_pubspec.lock.diff
           cd flutter && flutter pub get --enforce-lockfile
+      - name: Check the lock file
+        run: cargo metadata --locked --format-version 1 > /dev/null
       - name: Generate bridge
-        run: ~/.cargo/bin/flutter_rust_bridge_codegen --rust-input ./src/flutter_ffi.rs --dart-output ./flutter/lib/generated_bridge.dart --c-output ./flutter/macos/Runner/bridge_generated.h
+        run: ~/.cargo/bin/flutter_rust_bridge_codegen --rust-input ./src/flutter_ffi.rs --dart-output ./flutter/lib/generated_bridge.dart --c-output ./flutter/bridge_generated.h
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: bridge
@@ -145,7 +146,7 @@ jobs:
           channel: stable
           flutter-version: ${{ env.FLUTTER_VERSION }}
           architecture: x64
-      - name: Use RustDesk's Flutter engine
+      - name: Use the patched Flutter engine
         run: |
           $ErrorActionPreference = 'Stop'
           flutter precache --windows
@@ -174,12 +175,18 @@ jobs:
           cache-on-failure: true
       - name: Build program
         run: |
-          python3 .\build.py --portable --flutter --skip-portable-pack --hwcodec --vram
-          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $ErrorActionPreference = 'Stop'
+          function Run { & $args[0] $args[1..99]; if ($LASTEXITCODE -ne 0) { throw "$args failed" } }
+          Push-Location libs\virtual_display\dylib
+          Run cargo build --locked --release
+          Pop-Location
+          Run cargo build --locked --features 'hwcodec,vram,flutter' --lib --release
+          Push-Location flutter
+          Run flutter build windows --release
+          Pop-Location
           Move-Item .\flutter\build\windows\x64\runner\Release .\dist
-          # The single-file program unpacks to %LOCALAPPDATA%\<name of this exe>. Under its old name it
-          # would share, and overwrite, the folder of an original RustDesk on the same PC.
-          Rename-Item .\dist\rustdesk.exe UltraRemote.exe
+          Copy-Item target\release\deps\dylib_virtual_display.dll .\dist
+          if (-not (Test-Path .\dist\UltraRemote.exe)) { throw 'UltraRemote.exe is missing' }
       - uses: microsoft/setup-msbuild@6fb02220983dee41ce7ae257b6f4d8f9bf5ed4ce # v2
       - name: Build privacy-mode window
         run: |
@@ -189,7 +196,7 @@ jobs:
           msbuild WindowInjection/WindowInjection.vcxproj -p:Configuration=Release -p:Platform=x64 /p:TargetVersion=Windows10
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Copy-Item WindowInjection\x64\Release\WindowInjection.dll "$env:GITHUB_WORKSPACE\ultraremote\dist"
-      - name: Add display and printer drivers
+      - name: Add the virtual display driver
         run: |
           $ErrorActionPreference = 'Stop'
           function Get-Zip($url, $sha) {
@@ -199,15 +206,10 @@ jobs:
             Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP\drivers -Force
           }
           Get-Zip https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip 629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51
-          Get-Zip https://github.com/rustdesk/hbb_common/releases/download/driver/rustdesk_printer_driver_v4-1.4.zip c4cf4d3b48c4d9079b243edc43bb1db03b076282bc259c9f49883e9db20fa8b5
-          Get-Zip https://github.com/rustdesk/hbb_common/releases/download/driver/printer_driver_adapter.zip e90e5d52c8807b4c6293c78a52479338715e0bf396b1b34802777b8c452e6781
           $d = "$env:RUNNER_TEMP\drivers"
           Remove-Item -Recurse "$d\usbmmidd_v2\Win32"
           Remove-Item "$d\usbmmidd_v2\deviceinstaller64.exe", "$d\usbmmidd_v2\deviceinstaller.exe", "$d\usbmmidd_v2\usbmmidd.bat"
           Move-Item "$d\usbmmidd_v2" .\dist
-          New-Item -ItemType Directory .\dist\drivers | Out-Null
-          Move-Item "$d\rustdesk_printer_driver_v4-1.4" .\dist\drivers\RustDeskPrinterDriver
-          Move-Item "$d\printer_driver_adapter.dll" .\dist
       - name: Pack into one file
         shell: bash
         run: |
@@ -219,7 +221,7 @@ jobs:
           pip3 install --only-binary=:all: --require-hashes -r ../../.github/requirements/portable-pack.txt
           python3 ./generate.py -f ../../dist/ -o . -e ../../dist/UltraRemote.exe
           cd ../..
-          cp target/release/rustdesk-portable-packer.exe "output/UltraRemote-$VERSION-x86_64.exe"
+          cp target/release/ultraremote-portable-packer.exe "output/UltraRemote-$VERSION-x86_64.exe"
           cd output && sha256sum *.exe | tee SHA256SUMS.txt && ls -l
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

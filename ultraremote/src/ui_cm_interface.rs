@@ -496,7 +496,7 @@ impl<T: InvokeUiCM> IpcTaskRunner<T> {
 
         // for tmp use, without real conn id
         let mut write_jobs: Vec<fs::TransferJob> = Vec::new();
-        let mut file_timer = crate::rustdesk_interval(time::interval(MILLI5));
+        let mut file_timer = crate::ultra_interval(time::interval(MILLI5));
         let mut last_progress = Instant::now();
 
         #[cfg(target_os = "windows")]
@@ -628,7 +628,7 @@ impl<T: InvokeUiCM> IpcTaskRunner<T> {
                                         handle_fs(fs, &mut write_jobs, &mut self.read_jobs, &self.tx, Some(&tx_log), self.conn_id).await;
                                     }
                                     if !self.pipelined && !self.read_jobs.is_empty() {
-                                        file_timer = crate::rustdesk_interval(time::interval(MILLI5));
+                                        file_timer = crate::ultra_interval(time::interval(MILLI5));
                                     }
                                     let log = fs::serialize_transfer_jobs(&write_jobs);
                                     self.cm.ui_handler.file_transfer_log("transfer", &log);

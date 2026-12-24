@@ -3,10 +3,10 @@ package net.ultraremote.app
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.proto.ImageQuality
 import net.ultraremote.app.proto.OptionMessage
-import net.ultraremote.app.protocol.rustdesk.AddrMangle
-import net.ultraremote.app.protocol.rustdesk.FrameRateGovernor
-import net.ultraremote.app.protocol.rustdesk.RustDeskAuth
-import net.ultraremote.app.protocol.rustdesk.RustDeskSession
+import net.ultraremote.app.protocol.pc.AddrMangle
+import net.ultraremote.app.protocol.pc.FrameRateGovernor
+import net.ultraremote.app.protocol.pc.PcAuth
+import net.ultraremote.app.protocol.pc.PcSession
 import net.ultraremote.app.transport.BytesCodec
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -16,7 +16,7 @@ import org.junit.Test
 class ProtocolUnitTest {
 
     @Test fun bytescodec_header_roundtrip_covers_all_header_widths() {
-        // 1-, 2-, 3- and 4-byte header boundaries from RustDesk's BytesCodec.
+        // 1-, 2-, 3- and 4-byte header boundaries from the PC program's BytesCodec.
         for (n in intArrayOf(0, 1, 0x3F, 0x40, 0x3FFF, 0x4000, 0x3FFFFF, 0x400000, 1_000_000)) {
             val header = BytesCodec.encodeHeader(n)
             val expectedWidth = when {
@@ -33,14 +33,14 @@ class ProtocolUnitTest {
         assertEquals(-1, BytesCodec.decodeHeader { -1 })
     }
 
-    @Test fun password_hash_matches_rustdesk_algorithm_shape() {
+    @Test fun password_hash_matches_pc_program_algorithm_shape() {
         val pw = "hunter2".toByteArray()
-        val a = RustDeskAuth.hashPassword(pw, salt = "abc", challenge = "xyz")
-        val b = RustDeskAuth.hashPassword(pw, salt = "abc", challenge = "xyz")
+        val a = PcAuth.hashPassword(pw, salt = "abc", challenge = "xyz")
+        val b = PcAuth.hashPassword(pw, salt = "abc", challenge = "xyz")
         assertArrayEquals("deterministic", a, b)
         assertEquals("sha256 output is 32 bytes", 32, a.size)
-        assertNotEquals("salt is mixed in", a.toList(), RustDeskAuth.hashPassword(pw, "ABC", "xyz").toList())
-        assertNotEquals("challenge is mixed in", a.toList(), RustDeskAuth.hashPassword(pw, "abc", "XYZ").toList())
+        assertNotEquals("salt is mixed in", a.toList(), PcAuth.hashPassword(pw, "ABC", "xyz").toList())
+        assertNotEquals("challenge is mixed in", a.toList(), PcAuth.hashPassword(pw, "abc", "XYZ").toList())
     }
 
     @Test fun addrmangle_decodes_ipv6_form() {
@@ -54,7 +54,7 @@ class ProtocolUnitTest {
 
     @Test fun login_request_addresses_the_host_by_its_own_id() {
         val pw = byteArrayOf(1, 2, 3)
-        val lr = RustDeskSession.buildLoginRequest("111222333", pw, "my-id", "Phone", 7L)
+        val lr = PcSession.buildLoginRequest("111222333", pw, "my-id", "Phone", 7L)
         assertEquals("host replies Offline unless username is its id", "111222333", lr.username)
         assertEquals("my-id", lr.myId)
         assertArrayEquals(pw, lr.password.toByteArray())
@@ -68,7 +68,7 @@ class ProtocolUnitTest {
     }
 
     @Test fun mobile_data_asks_for_a_lighter_picture_and_a_limit() {
-        val o = RustDeskSession.buildLoginRequest("1", byteArrayOf(1), "me", "Phone", 7L, slowNetwork = true).option
+        val o = PcSession.buildLoginRequest("1", byteArrayOf(1), "me", "Phone", 7L, slowNetwork = true).option
         assertEquals(FrameRateGovernor.START_FPS, o.customFps)
         assertEquals(ImageQuality.Low, o.imageQuality)
         assertEquals("the usual options still apply", 1, o.supportedDecoding.abilityVp9)

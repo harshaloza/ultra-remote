@@ -8,7 +8,7 @@ import net.ultraremote.app.input.MouseController
 import net.ultraremote.app.input.RemoteKey
 import net.ultraremote.app.proto.ControlKey
 import net.ultraremote.app.input.WINDOWS_SHORTCUTS
-import net.ultraremote.app.protocol.rustdesk.InputMapper
+import net.ultraremote.app.protocol.pc.InputMapper
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,7 +18,7 @@ class InputUnitTest {
 
     /** Masks as the host decodes them: type in the low 3 bits, button above. */
     @Test
-    fun mouse_matches_rustdesk_masks_and_display_origin() {
+    fun mouse_matches_pc_program_masks_and_display_origin() {
         fun mouse(e: InputEvent) = InputMapper.toMessage(e, -1920, 10).mouseEvent.let { listOf(it.mask, it.x, it.y) }
         assertEquals(listOf(0, -1820, 60), mouse(InputEvent.MouseMove(100, 50)))
         assertEquals(listOf(9, -1820, 60), mouse(InputEvent.MouseButton(Button.LEFT, true, 100, 50)))

@@ -2,7 +2,6 @@ package net.ultraremote.app.data
 
 import android.content.Context
 import net.ultraremote.app.input.PointerFeel
-import net.ultraremote.app.protocol.rustdesk.RustDeskProtocolEngine
 
 /**
  * Persists the rendezvous server host and key so they survive app restarts.
@@ -13,7 +12,8 @@ class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("ultra_settings", Context.MODE_PRIVATE)
 
     var serverHost: String
-        get() = prefs.getString(KEY_HOST, RustDeskProtocolEngine.DEFAULT_RENDEZVOUS) ?: RustDeskProtocolEngine.DEFAULT_RENDEZVOUS
+        // Up to 0.5.2 a public server was filled in; that one is no longer used.
+        get() = prefs.getString(KEY_HOST, "").orEmpty().takeUnless { it.endsWith(".rustdesk.com") }.orEmpty()
         set(value) = prefs.edit().putString(KEY_HOST, value).apply()
 
     var serverKey: String

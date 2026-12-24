@@ -1,6 +1,6 @@
 package net.ultraremote.app
 
-import net.ultraremote.app.protocol.rustdesk.FrameRateGovernor
+import net.ultraremote.app.protocol.pc.FrameRateGovernor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

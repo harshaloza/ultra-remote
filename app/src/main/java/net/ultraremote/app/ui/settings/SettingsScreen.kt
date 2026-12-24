@@ -17,7 +17,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import net.ultraremote.app.ui.theme.mainButton
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.SettingsStore
-import net.ultraremote.app.protocol.rustdesk.RustDeskProtocolEngine
 import net.ultraremote.app.ui.connect.UpdateCard
 import net.ultraremote.app.ui.remote.PointerSettings
 import net.ultraremote.app.update.AppUpdater
@@ -88,7 +87,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Note("A keyboard or mouse connected to this phone also controls the PC.")
             }
             Section("Server") {
-                Note("The server helps this phone find your PC. Both must use the same one.")
+                Note("Your own server helps this phone find your PC. Both must use the same one.")
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = host,
@@ -103,7 +102,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     value = key,
                     onValueChange = { key = it.trim() },
                     label = { Text("Key") },
-                    supportingText = { Text("Leave empty for the public server") },
+                    supportingText = { Text("Proves that you reach the right PC") },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
@@ -117,22 +116,17 @@ fun SettingsScreen(onBack: () -> Unit) {
                         store.serverKey = key
                         onBack()
                     },
-                    enabled = changed && host.isNotBlank(),
+                    enabled = changed && host.isNotBlank() && key.isNotBlank(),
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Save server") }
-                TextButton(
-                    onClick = { host = RustDeskProtocolEngine.DEFAULT_RENDEZVOUS; key = "" },
-                    enabled = host != RustDeskProtocolEngine.DEFAULT_RENDEZVOUS || key.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Fill in the public server") }
             }
             Section("About") {
                 Text("Ultra Remote $version", style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(12.dp))
                 UpdateSettings(update, lookForUpdates, { lookForUpdates = it; store.lookForUpdates = it }, { AppUpdater.check(context) }, { AppUpdater.install(context) })
                 Spacer(Modifier.height(12.dp))
-                Note("Free software under the GNU AGPL v3. Works with RustDesk and uses parts of it; not made or supported by RustDesk.")
+                Note("Free software under the GNU AGPL v3. Based in part on RustDesk; not made or supported by them.")
             }
         }
     }

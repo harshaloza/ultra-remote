@@ -1,21 +1,24 @@
 package net.ultraremote.app.connection
 
 import net.ultraremote.app.protocol.ProtocolEngine
-import net.ultraremote.app.protocol.rustdesk.RustDeskProtocolEngine
+import net.ultraremote.app.protocol.pc.PcProtocolEngine
 import net.ultraremote.app.session.SessionManager
 
 /**
  * Factory/registry that wires a concrete [ProtocolEngine] into a [SessionManager].
- * Swapping protocols (e.g. an official UltraViewer API, were one granted) happens only here.
+ * Swapping protocols (e.g. another kind of host) happens only here.
  */
 object ConnectionManager {
 
+    /** The user's own server. There is no built-in one. */
     @Volatile
-    var rendezvousHost: String = RustDeskProtocolEngine.DEFAULT_RENDEZVOUS
+    var rendezvousHost: String = ""
 
-    /** The server key (base64), required by a self-hosted hbbs started with a key. Empty = public. */
+    /** The server's public key (base64). Without it nobody could tell the right PC from a wrong one. */
     @Volatile
     var serverKey: String = ""
+
+    val serverSet: Boolean get() = rendezvousHost.isNotBlank() && serverKey.isNotBlank()
 
     /** Set by the app at start; tells a new session whether the phone is on mobile data. */
     @Volatile
@@ -38,7 +41,7 @@ object ConnectionManager {
     fun takePassword(): OfferedPassword = pendingPassword.also { pendingPassword = nothing }
 
     fun newSession(): SessionManager {
-        val engine: ProtocolEngine = RustDeskProtocolEngine(rendezvousHost, serverKey, onMeteredNetwork)
+        val engine: ProtocolEngine = PcProtocolEngine(rendezvousHost, serverKey, onMeteredNetwork)
         return SessionManager(engine)
     }
 }

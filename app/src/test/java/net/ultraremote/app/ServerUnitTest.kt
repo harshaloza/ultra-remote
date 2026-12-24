@@ -2,11 +2,14 @@ package net.ultraremote.app
 
 import com.google.protobuf.ByteString
 import net.ultraremote.app.proto.IdPk
-import net.ultraremote.app.protocol.rustdesk.RelayConnector.relayAddress
-import net.ultraremote.app.protocol.rustdesk.RustDeskProtocolEngine
+import net.ultraremote.app.protocol.pc.RelayConnector.relayAddress
+import net.ultraremote.app.protocol.pc.PcProtocolEngine
+import net.ultraremote.app.protocol.pc.PeerConnector
+import net.ultraremote.app.protocol.pc.UntrustedPc
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServerUnitTest {
@@ -20,17 +23,19 @@ class ServerUnitTest {
     }
 
     @Test
-    fun public_key_is_used_only_for_the_public_server() {
-        val public = RustDeskProtocolEngine.effectiveKey(RustDeskProtocolEngine.DEFAULT_RENDEZVOUS, "")
-        assertEquals(32, java.util.Base64.getDecoder().decode(public).size)
-        assertEquals("", RustDeskProtocolEngine.effectiveKey("192.168.0.10", ""))
-        assertEquals("mine", RustDeskProtocolEngine.effectiveKey("192.168.0.10", "mine"))
+    fun nothing_is_contacted_without_a_server_and_its_key() {
+        for ((host, key) in listOf("" to "", "" to "key", "192.168.0.10" to "", " " to "key")) {
+            val stages = mutableListOf<String>()
+            val problem = assertThrows(UntrustedPc::class.java) { PeerConnector(host, key).open("111") { _, _, text -> stages += text } }
+            assertTrue(problem.message!!.contains("in Settings"))
+            assertTrue(stages.isEmpty())
+        }
     }
 
     @Test
     fun a_key_signed_for_another_id_is_refused() {
         val idPk = IdPk.newBuilder().setId("111").setPk(ByteString.copyFrom(byteArrayOf(1, 2))).build()
-        assertArrayEquals(byteArrayOf(1, 2), RustDeskProtocolEngine.peerKeyFrom(idPk, "111"))
-        assertThrows(IllegalStateException::class.java) { RustDeskProtocolEngine.peerKeyFrom(idPk, "222") }
+        assertArrayEquals(byteArrayOf(1, 2), PcProtocolEngine.peerKeyFrom(idPk, "111"))
+        assertThrows(IllegalStateException::class.java) { PcProtocolEngine.peerKeyFrom(idPk, "222") }
     }
 }

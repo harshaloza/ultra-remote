@@ -1,15 +1,15 @@
 [package]
-name = "rustdesk"
+name = "ultraremote"
 version = "1.5.5"
-authors = ["rustdesk <info@rustdesk.com>"]
+authors = ["Ultra Remote"]
 edition = "2021"
 build= "build.rs"
 description = "Ultra Remote"
-default-run = "rustdesk"
+default-run = "ultraremote"
 rust-version = "1.75"
 
 [lib]
-name = "librustdesk"
+name = "libultraremote"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [[bin]]
@@ -21,7 +21,6 @@ name = "service"
 path = "src/service.rs"
 
 [features]
-inline = []
 use_samplerate = ["samplerate", "libsamplerate-sys"]
 use_rubato = ["rubato"]
 use_dasp = ["dasp"]
@@ -97,7 +96,6 @@ ringbuf = "0.3"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 mac_address = "1.1"
-sciter-rs = { git = "https://github.com/rustdesk-org/rust-sciter", branch = "dyn" }
 sys-locale = "0.3"
 enigo = { path = "libs/enigo", features = [ "with_serde" ] }
 clipboard = { path = "libs/clipboard" }
@@ -293,15 +291,6 @@ hound = "3.5"
 docopt = "1.1"
 tokio = { version = "1.44", features = ["test-util"] }
 
-[package.metadata.bundle]
-name = "UltraRemote"
-identifier = "com.carriez.rustdesk"
-icon = ["res/32x32.png", "res/128x128.png", "res/128x128@2x.png"]
-osx_minimum_system_version = "10.14"
-# View Camera needs NSCameraUsageDescription or macOS kills the process at the
-# camera permission prompt; the Flutter bundle gets it via its own Info.plist.
-osx_info_plist_exts = ["res/osx_camera_info.plist"]
-
 #https://github.com/johnthagen/min-sized-rust
 [profile.release]
 lto = true
@@ -314,7 +303,3 @@ rpath = true
 [profile.dev]
 debug = 1
 
-# sciter-rs transmutes OR'ed flags into fieldless enums; rustc's debug-build
-# enum check aborts on them (release builds never had the check).
-[profile.dev.package.sciter-rs]
-debug-assertions = false

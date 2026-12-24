@@ -15,8 +15,8 @@ android {
         applicationId = "net.ultraremote.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.5.2"
+        versionCode = 8
+        versionName = "0.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
@@ -75,14 +75,14 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
-    // RustDesk wire protocol (generated from the vendored .proto schema).
+    // The PC program's protocol (generated from the .proto files).
     implementation("com.google.protobuf:protobuf-javalite:3.25.5")
 
     // libsodium (NaCl) for the sign / box / secretbox handshake.
     implementation("com.goterl:lazysodium-android:5.1.0@aar")
     implementation("net.java.dev.jna:jna:5.14.0@aar")
 
-    // RustDesk compresses clipboard text with Zstandard.
+    // The PC compresses clipboard text with Zstandard.
     implementation("com.github.luben:zstd-jni:1.5.6-9@aar")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

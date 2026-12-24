@@ -106,7 +106,7 @@ Implemented structurally; the remaining path runs only once a real online RustDe
 1. ~~Rendezvous channel framing~~ — **RESOLVED & verified** (`BytesCodec`, TCP).
 2. **Peer connect + handshake.** On a real `PunchHoleResponse` with a peer address, AddrMangle decode →
    direct/relay socket → the NaCl handshake + login run. The secretbox **nonce constants** in
-   `RustDeskSecureChannel` are the main thing to confirm against a live peer.
+   `PcSecureChannel` are the main thing to confirm against a live peer.
 3. **Relay path.** `RelayResponse` is parsed; the relay connect + `RequestRelay` framing is a follow-up
    (currently reports a clear "relay follow-up" status instead of pretending).
 4. **Same-LAN `FetchLocalAddr`** path: reported, not yet handled.
@@ -115,7 +115,7 @@ Implemented structurally; the remaining path runs only once a real online RustDe
 ## Phase 2b (next increment)
 
 - Video decode: `EncodedVideoFrame` → `MediaCodec` (VP9/VP8/H264/H265) onto the `RemoteScreen` surface.
-  The engine already extracts frames per codec in `RustDeskSession.Event.VideoFrame`.
+  The engine already extracts frames per codec in `PcSession.Event.VideoFrame`.
 - Input: serialize `MouseEvent` / `KeyEvent` and send encrypted (hooks exist in `sendInput`).
 
 ## How to demonstrate a real connection (needed to call Phase 2 "done")
@@ -247,7 +247,7 @@ More → Files shows the PC's folders and drives. Files go both ways, one at a t
   `session_id` match a running session, even after a one-time password has changed. So the engine keeps
   the session id and password in memory until the session ends; the password is never stored or logged.
 - `PeerConnector` finds and reaches the PC for both connections. `SecureFileLink` logs in,
-  `RustDeskFiles` does the transfers, and `PhoneStorage` reads and writes files on the phone.
+  `PcFiles` does the transfers, and `PhoneStorage` reads and writes files on the phone.
 - Files from the PC go to Downloads/Ultra Remote through MediaStore, hidden until complete, so no storage
   permission is needed. Android 9 and older ask for a place each time.
 - File names from the PC or phone are cleaned before use, so none can point to another folder.
@@ -410,7 +410,7 @@ Checked: the real gesture code with simulated fingers at several speeds and both
 
 ## 2u. Reconnecting
 
-- A running session that loses its connection is brought back by itself (`Comeback.kt`, loop in `RustDeskProtocolEngine.connectTo`): quick tries first, then every 5 seconds, for 2 minutes. The last picture stays on screen, darkened.
+- A running session that loses its connection is brought back by itself (`Comeback.kt`, loop in `PcProtocolEngine.connectTo`): quick tries first, then every 5 seconds, for 2 minutes. The last picture stays on screen, darkened.
 - The PC sends something every second, so 10 seconds of silence counts as lost. Before, a dead direct connection could go unnoticed.
 - The PC remembers a session for 30 seconds (`SESSION_TIMEOUT` in RustDesk's `connection.rs`), found by phone ID, name and session number. Within that time the old one-time password and two-factor code still count. Later only a permanent password works, and the app says so after one try. That refusal never removes a saved password.
 - Quality, sound and the chosen screen are put back. Clicks and keys from the moment of the loss are thrown away. A recording stops and is saved; copies stop and can be continued.
@@ -455,7 +455,7 @@ Checked: tests, the simulated PC (size asked, asked again after a lost connectio
 ## 2y. Privacy screen
 
 - Session menu > Privacy screen, or the floating button > Actions > Privacy. The PC lays a cover over its screens; the phone keeps seeing the desktop. The PC's own keyboard and mouse are blocked meanwhile, except Ctrl + P, which ends it.
-- RustDesk's "privacy mode" (`TogglePrivacyMode`, answers in `BackNotification`). Only its two covering kinds are used, never the one that switches the real screens off (`protocol/rustdesk/PrivacyScreen.kt`). Windows 10 2004 or later.
+- RustDesk's "privacy mode" (`TogglePrivacyMode`, answers in `BackNotification`). Only its two covering kinds are used, never the one that switches the real screens off (`protocol/pc/PrivacyScreen.kt`). Windows 10 2004 or later.
 - The app calls the screen covered only after the PC has confirmed it. Without an answer for 12 seconds it says so.
 - The host ends it when the connection ends, and closes other people's connections when it starts.
 - After a lost connection the app asks for it again, and says that the screen may be visible until then. While the PC still counts the old connection it refuses the new one ("Someone turns on privacy mode, exit"); the app keeps trying. If someone ended it at the PC, it isn't switched on again by itself.
@@ -468,7 +468,7 @@ Checked: tests, the simulated PC (asked, confirmed, asked again after a lost con
 ## 2z. Voice call
 
 - Session menu > Voice call, or the floating button > Actions > Call. The person at the PC accepts in Ultra Remote's window there. Only the phone can call; RustDesk has no calls from the PC's side.
-- `VoiceCallRequest` / `VoiceCallResponse` (`protocol/rustdesk/VoiceCall.kt`). A late or foreign answer is ignored by its timestamp. Without an answer for 45 seconds the phone hangs up.
+- `VoiceCallRequest` / `VoiceCallResponse` (`protocol/pc/VoiceCall.kt`). A late or foreign answer is ignored by its timestamp. Without an answer for 45 seconds the phone hangs up.
 - During the call the PC sends its microphone in place of its own sound; that comes back afterwards. A PC without a microphone keeps sending its own sound, so the caller would hear themselves.
 - With sound off, the host neither plays the caller nor sends its microphone. So the app switches sound on for the call and off again afterwards, and the sound button is disabled meanwhile.
 - The phone's voice: Opus, 48 kHz mono, 32 kbit/s, 20 ms packets (`sound/Microphone.kt`). Android has an Opus encoder from version 10; on older ones the call is disabled. The microphone runs only between accepting and hanging up. Switched off, it sends silence.
@@ -482,7 +482,7 @@ Checked: tests, the simulated PC (ringing, accepted, declined, hung up on either
 ## 3a. Command line
 
 - Session menu > Command line, or the floating button > Input > Command. A Windows command line (PowerShell 7 if it is in its usual folder, else Windows PowerShell) that runs beside the session, without using the PC's screen. Whoever sits at the PC sees only that a command line is connected.
-- RustDesk's "terminal" on a connection of its own, like files (`SecureFileLink`, `protocol/rustdesk/RustDeskCommandLine.kt`), with the session's id and password. It runs as the user signed in to Windows. When Ultra Remote is only started, not installed, it has the rights of that program: normally no administrator rights.
+- RustDesk's "terminal" on a connection of its own, like files (`SecureFileLink`, `protocol/pc/PcCommandLine.kt`), with the session's id and password. It runs as the user signed in to Windows. When Ultra Remote is only started, not installed, it has the rights of that program: normally no administrator rights.
 - The PC can switch it off (`enable-terminal`); it says so only when asked for one. A PC that can't do it at all says that in the login answer (`features.terminal`), and the menu entry is then disabled.
 - It goes on while the user is back at the PC's picture. It ends with `exit`, with End the command line in its menu, and with the session or its connection. RustDesk can keep it running for later (`terminal-persistent`), but then it may stay open on the PC with nobody coming back; so a long command dies when the connection is lost, and the app says that.
 - When a connection just closes, RustDesk's host presses Enter once more before it stops the command line, which could run a half-typed command. So the app asks it to close first (`CloseTerminal`), which stops it without that; also when the session ends. With a lost connection it can't: a command typed but not entered may then still run.
@@ -522,3 +522,9 @@ Checked: tests, the simulated PC, and a pretend mouse and keyboard on the sessio
 - `FileName` shortens a name in its middle; a screen reader still gets all of it.
 - Removing a PC deletes its saved password at once. Undo keeps only the locked form in memory while its message shows.
 - Checked with drawn screens at 1, 1.3 and 2 times the text size on a phone 320 dp wide.
+
+## 0.6.0: a project of its own
+
+- Both programs only know the user's own server. The public server, accounts, address book, the old updater, the printer and the other platforms are gone; see `ultraremote/CHANGES.md`. The parts above that mention the public server describe older versions.
+- A phone that still had the public server saved starts without one and shows "Add your server". A server without a key isn't used, on either side.
+- `ultraremote/build.py` is gone; the few commands it ran are in `.github/workflows/build-windows.yml`.

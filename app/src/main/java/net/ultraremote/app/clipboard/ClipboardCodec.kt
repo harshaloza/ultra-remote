@@ -4,9 +4,9 @@ import com.google.protobuf.ByteString
 import net.ultraremote.app.proto.Clipboard
 import net.ultraremote.app.proto.ClipboardFormat
 import net.ultraremote.app.proto.Message
-import net.ultraremote.app.protocol.rustdesk.Zstd
+import net.ultraremote.app.protocol.pc.Zstd
 
-/** RustDesk's clipboard messages. Plain text and pictures are exchanged, not files or text styles. */
+/** The PC program's clipboard messages. Plain text and pictures are exchanged, not files or text styles. */
 object ClipboardCodec {
 
     /** More than any text we would show, and a stop for a tiny message that unpacks to gigabytes. */

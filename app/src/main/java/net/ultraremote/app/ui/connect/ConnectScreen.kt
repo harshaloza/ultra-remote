@@ -57,6 +57,7 @@ import net.ultraremote.app.lock.LockedPassword
 import net.ultraremote.app.lock.askFingerprint
 import net.ultraremote.app.update.AppUpdater
 import net.ultraremote.app.update.UpdateState
+import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.wake.WakeAddress
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -148,7 +149,17 @@ fun ConnectScreen(
         }
     }
 
-    fun pick(id: String) { if (vm.canLock.value && id in vm.locked.value) unlock(id) else typePassword(id) }
+    fun noServer(): Boolean {
+        if (ConnectionManager.serverSet) return false
+        vm.tell("Add your server first.")
+        onOpenSettings()
+        return true
+    }
+
+    fun pick(id: String) {
+        if (noServer()) return
+        if (vm.canLock.value && id in vm.locked.value) unlock(id) else typePassword(id)
+    }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(tapped) {
@@ -163,7 +174,7 @@ fun ConnectScreen(
         val id = partnerId
         val typed = password
         when {
-            !vm.canConnect -> return
+            !vm.canConnect || noServer() -> return
             typed.isEmpty() && canLock && id in locked -> unlock(id)
             save && canLock && typed.isNotEmpty() && Build.VERSION.SDK_INT >= 30 -> {
                 keyboard?.hide()
@@ -204,6 +215,10 @@ fun ConnectScreen(
                 Spacer(Modifier.height(20.dp))
                 if (update is UpdateState.Ready || update is UpdateState.Loading || update is UpdateState.Installing) {
                     UpdateCard(update, { AppUpdater.install(context) }, Modifier.widthIn(max = MAX_WIDTH))
+                    Spacer(Modifier.height(20.dp))
+                }
+                if (!ConnectionManager.serverSet) {
+                    NoServerCard(onOpenSettings, Modifier.widthIn(max = MAX_WIDTH))
                     Spacer(Modifier.height(20.dp))
                 }
                 ConnectForm(partnerId, password, passwordFocus, vm, canLock, canLock && partnerId in locked, save, { save = it }, ::connect)
@@ -251,6 +266,19 @@ fun ConnectScreen(
                     findWakeAddress = { vm.findWakeAddress(pc.partnerId) },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun NoServerCard(onOpenSettings: () -> Unit, modifier: Modifier) {
+    Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
+        Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text("Add your server", style = MaterialTheme.typography.titleMedium)
+                Text("This phone and your PC find each other through it.", style = MaterialTheme.typography.bodySmall)
+            }
+            Button(colors = mainButton(), onClick = onOpenSettings, shape = MaterialTheme.shapes.medium) { Text("Add") }
         }
     }
 }
@@ -313,7 +341,7 @@ private fun ConnectForm(
                 label = { Text("PC's ID") },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
-                // Not digits only: RustDesk lets people choose an ID with letters.
+                // Not digits only: the PC program lets people choose an ID with letters.
                 keyboardOptions = KeyboardOptions(
                     autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next,
                 ),
@@ -505,7 +533,7 @@ private fun WakeDialog(saved: String, find: suspend () -> String?, onSave: (Stri
     )
 }
 
-/** 246813579 as "246 813 579", the way RustDesk shows it on the PC. */
+/** 246813579 as "246 813 579", the way the PC program shows it on the PC. */
 fun groupedId(id: String): String =
     if (id.length < 4 || !id.all { it in '0'..'9' }) id
     else id.reversed().chunked(3).joinToString(" ").reversed()

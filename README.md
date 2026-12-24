@@ -67,7 +67,7 @@ Select a feature for detailed instructions.
 
 ## Your own server
 
-Ultra Remote uses RustDesk's public server until you set another one. For more speed and control, run the open-source [RustDesk server](https://github.com/rustdesk/rustdesk-server) yourself and enter its address and public key on both sides. See [using your own server](Docs/UserGuide.md#your-own-server).
+The phone and the PC find each other through your own server. There is no public one, and no account. The server is a small free program for a computer that stays on; enter its address and public key on both sides once. See [using your own server](Docs/UserGuide.md#your-own-server).
 
 ## Good to know
 
@@ -95,7 +95,7 @@ Still stuck? [Open an issue](https://github.com/harshaloza/ultra-remote/issues) 
 | Location | Contents |
 | --- | --- |
 | `app/` | The Android app: Kotlin and Jetpack Compose |
-| `ultraremote/` | The Windows program's source. [Changes from RustDesk](ultraremote/CHANGES.md) |
+| `ultraremote/` | The Windows program's source. [Where it comes from and what changed](ultraremote/CHANGES.md) |
 | `windows-build/` | The finished Windows program and its checksum |
 | `Docs/` | [User guide](Docs/UserGuide.md), [development notes](Docs/DevelopmentNotes.md) and pictures |
 | `.github/workflows/` | The build of the Windows program |

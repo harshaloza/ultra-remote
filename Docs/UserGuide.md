@@ -98,8 +98,10 @@ You can also check under **Settings > About**, or switch the looking off there. 
 
 ## Your own server
 
-1. Run `hbbs` and `hbbr` from the [RustDesk server](https://github.com/rustdesk/rustdesk-server) project on a computer that both devices can reach.
+Ultra Remote only works with your own server; nothing is filled in.
+
+1. Run the open-source server programs [`hbbs` and `hbbr`](https://github.com/rustdesk/rustdesk-server) on a computer that both devices can reach, for example through a private network such as Tailscale.
 2. On the PC, open **Settings > Network** and enter the server's address and public key.
-3. In the app, open **Settings** and enter the same address and key.
+3. In the app, open **Settings** and enter the same address and key. Without the key the app and the PC program refuse to connect.
 
 Never share the server's private key (`id_ed25519`).

@@ -35,6 +35,6 @@ sealed interface InputEvent {
 enum class RemoteKey {
     ENTER, BACKSPACE, TAB, ESCAPE, DELETE, WINDOWS, HOME, END, PAGE_UP, PAGE_DOWN,
     LEFT, UP, DOWN, RIGHT, F4, F5, F11,
-    /** Not real keys: requests that Windows accepts only from RustDesk itself. */
+    /** Not real keys: requests that Windows accepts only from the PC program itself. */
     CTRL_ALT_DEL, LOCK_PC,
 }

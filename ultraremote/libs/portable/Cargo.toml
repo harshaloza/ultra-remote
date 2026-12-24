@@ -1,5 +1,5 @@
 [package]
-name = "rustdesk-portable-packer"
+name = "ultraremote-portable-packer"
 version = "1.5.5"
 edition = "2021"
 description = "Ultra Remote"

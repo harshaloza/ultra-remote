@@ -9,7 +9,7 @@ import 'package:uuid/uuid.dart';
 
 final _sessionId = UuidValue('00000000-0000-4000-8000-000000000001');
 
-class _Binding extends Fake implements RustdeskImpl {
+class _Binding extends Fake implements UltraremoteImpl {
   final sent = <String>[];
   final created = <String>[];
   bool? includeHidden;

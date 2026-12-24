@@ -3,7 +3,7 @@ package net.ultraremote.app
 import net.ultraremote.app.proto.BackNotification.PrivacyModeState
 import net.ultraremote.app.proto.Features
 import net.ultraremote.app.proto.PeerInfo
-import net.ultraremote.app.protocol.rustdesk.PrivacyScreen
+import net.ultraremote.app.protocol.pc.PrivacyScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

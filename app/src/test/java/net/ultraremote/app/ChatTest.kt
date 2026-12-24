@@ -2,7 +2,7 @@ package net.ultraremote.app
 
 import net.ultraremote.app.chat.Chat
 import net.ultraremote.app.chat.ChatWatch
-import net.ultraremote.app.protocol.rustdesk.RustDeskSession
+import net.ultraremote.app.protocol.pc.PcSession
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -64,7 +64,7 @@ class ChatTest {
     }
 
     @Test fun what_was_said_is_never_logged() {
-        assertFalse(RustDeskSession.Event.Said("secret").toString().contains("secret"))
+        assertFalse(PcSession.Event.Said("secret").toString().contains("secret"))
         assertFalse(chat.add(true, "secret").toString().contains("secret"))
         assertTrue(chat.lines.value.isNotEmpty())
     }

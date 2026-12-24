@@ -20,7 +20,7 @@ import net.ultraremote.app.terminal.CommandLine
 
 /**
  * Abstraction over a remote-desktop protocol implementation. The UI, SessionManager and
- * ConnectionManager depend only on this interface, so the concrete protocol (RustDesk today,
+ * ConnectionManager depend only on this interface, so the concrete protocol (one today,
  * potentially an official UltraViewer API later) can be swapped without touching anything above.
  */
 interface ProtocolEngine {

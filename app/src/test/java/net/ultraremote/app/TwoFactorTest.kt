@@ -4,7 +4,7 @@ import net.ultraremote.app.proto.Auth2FA
 import net.ultraremote.app.proto.LoginResponse
 import net.ultraremote.app.proto.Message
 import net.ultraremote.app.proto.PeerInfo
-import net.ultraremote.app.protocol.rustdesk.LoginAnswer
+import net.ultraremote.app.protocol.pc.LoginAnswer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,7 +31,7 @@ class TwoFactorTest {
         assertEquals("OFFICE", (LoginAnswer.of(answer, true) as LoginAnswer.Accepted).pc.hostname)
     }
 
-    @Test fun the_code_is_sent_the_way_rustdesk_expects() =
+    @Test fun the_code_is_sent_the_way_pc_program_expects() =
         // Field 27 of Message, holding field 1 = the code, and nothing about remembering this phone.
         assertArrayEquals(
             byteArrayOf(0xDA.toByte(), 1, 8, 10, 6) + "012345".toByteArray(),

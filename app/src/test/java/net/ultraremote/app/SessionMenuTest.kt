@@ -6,8 +6,8 @@ import net.ultraremote.app.input.RemoteKey
 import net.ultraremote.app.proto.ControlKey
 import net.ultraremote.app.proto.DisplayInfo
 import net.ultraremote.app.proto.PeerInfo
-import net.ultraremote.app.protocol.rustdesk.InputMapper
-import net.ultraremote.app.protocol.rustdesk.RustDeskSession
+import net.ultraremote.app.protocol.pc.InputMapper
+import net.ultraremote.app.protocol.pc.PcSession
 import net.ultraremote.app.ui.connect.groupedId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,7 +40,7 @@ class SessionMenuTest {
             .addDisplays(DisplayInfo.newBuilder().setWidth(1920).setHeight(1080))
             .addDisplays(DisplayInfo.newBuilder().setWidth(1280).setHeight(1024))
             .build()
-        assertEquals(listOf(RemoteDisplay(1920, 1080), RemoteDisplay(1280, 1024)), RustDeskSession.displaysOf(info))
+        assertEquals(listOf(RemoteDisplay(1920, 1080), RemoteDisplay(1280, 1024)), PcSession.displaysOf(info))
     }
 
     @Test fun ids_are_grouped_like_on_the_pc() {

@@ -5,7 +5,7 @@ import java.io.Closeable
 /**
  * A bidirectional, length-framed byte channel to the peer or relay.
  *
- * RustDesk frames every message with its [BytesCodec] header followed by the protobuf body. Both
+ * The PC program frames every message with its [BytesCodec] header followed by the protobuf body. Both
  * [P2pTransport] and [RelayTransport] implement this identically, so the protocol engine is agnostic
  * to how the bytes actually travel.
  */
@@ -23,7 +23,7 @@ interface Transport : Closeable {
 }
 
 /**
- * Port of RustDesk's `BytesCodec` (hbb_common/src/bytes_codec.rs). The first byte's low two bits are
+ * Port of the PC program's `BytesCodec` (hbb_common/src/bytes_codec.rs). The first byte's low two bits are
  * (header length − 1); the little-endian header value right-shifted by 2 is the payload length.
  */
 object BytesCodec {

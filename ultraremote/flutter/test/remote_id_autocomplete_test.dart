@@ -9,7 +9,7 @@ import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-class _OutgoingClient extends Fake implements RustdeskImpl {
+class _OutgoingClient extends Fake implements UltraremoteImpl {
   @override
   bool isOutgoingOnly({dynamic hint}) => true;
   @override

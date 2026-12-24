@@ -16,7 +16,7 @@ const _peerKey = '$_peerId/${kWindowPrefix}RemoteDesktop';
 const _globalFrame =
     '{"width":1920.0,"height":1053.0,"offsetWidth":288.0,"offsetHeight":169.0,"isMaximized":false,"isFullscreen":true}';
 
-class _Binding extends Fake implements RustdeskImpl {
+class _Binding extends Fake implements UltraremoteImpl {
   _Binding(this.localOptions, this.peerFrames);
 
   final Map<String, String> localOptions;

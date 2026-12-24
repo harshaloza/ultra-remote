@@ -8,8 +8,8 @@ import kotlinx.coroutines.withTimeout
 import net.ultraremote.app.input.InputEvent
 import net.ultraremote.app.input.RemoteKey
 import net.ultraremote.app.proto.*
-import net.ultraremote.app.protocol.rustdesk.FileLink
-import net.ultraremote.app.protocol.rustdesk.RustDeskCommandLine
+import net.ultraremote.app.protocol.pc.FileLink
+import net.ultraremote.app.protocol.pc.PcCommandLine
 import net.ultraremote.app.terminal.CommandLine.Phase
 import org.junit.After
 import org.junit.Assert.*
@@ -18,7 +18,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/** Follows rustdesk src/server/terminal_service.rs. */
+/** Follows ultraremote/src/server/terminal_service.rs. */
 private class ShellPc : FileLink {
     override val windows = true
     private val toPhone = LinkedBlockingQueue<Any>()
@@ -47,7 +47,7 @@ class CommandLineTest {
     private val gate = CountDownLatch(1)
     private var slow = false
     private var refuse = ""
-    private val line = RustDeskCommandLine {
+    private val line = PcCommandLine {
         val pc = ShellPc()
         pcs += pc
         if (slow) gate.await()

@@ -9,7 +9,7 @@ import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.proto.Clipboard
 import net.ultraremote.app.proto.ClipboardFormat
 import net.ultraremote.app.proto.OptionMessage.BoolOption
-import net.ultraremote.app.protocol.rustdesk.RustDeskSession
+import net.ultraremote.app.protocol.pc.PcSession
 import net.ultraremote.app.sound.SoundPlayer
 import net.ultraremote.app.sound.SoundQueue
 import org.junit.Assert.assertArrayEquals
@@ -103,12 +103,12 @@ class SoundAndClipboardTest {
     }
 
     @Test fun events_do_not_print_copied_text() {
-        assertFalse(RustDeskSession.Event.Copied(Copied.Text("secret")).toString().contains("secret"))
+        assertFalse(PcSession.Event.Copied(Copied.Text("secret")).toString().contains("secret"))
     }
 
     @Test fun host_is_told_what_we_want() {
         fun option(o: SessionOptions) =
-            RustDeskSession.buildLoginRequest("1", ByteArray(0), "me", "Phone", 1L, options = o).option
+            PcSession.buildLoginRequest("1", ByteArray(0), "me", "Phone", 1L, options = o).option
         assertEquals(BoolOption.Yes, option(SessionOptions()).disableAudio)
         assertEquals(BoolOption.Yes, option(SessionOptions()).disableClipboard)
         assertEquals(BoolOption.No, option(SessionOptions(sound = true, shareClipboard = true)).disableAudio)

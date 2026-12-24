@@ -100,7 +100,7 @@ class WakeOnLan(context: Context) {
     }
 }
 
-/** RustDesk's question to all PCs in the network. It says nothing about this phone. */
+/** The PC program's question to all PCs in the network. It says nothing about this phone. */
 internal val DISCOVERY_PING: ByteArray = RendezvousMessage.newBuilder()
     .setPeerDiscovery(PeerDiscovery.newBuilder().setCmd("ping")).build().toByteArray()
 
@@ -121,7 +121,7 @@ internal fun DatagramSocket.awaitAddress(partnerId: String, forMs: Long): String
         val answer = try {
             RendezvousMessage.parseFrom(packet.data.copyOf(packet.length)).peerDiscovery
         } catch (_: IOException) {
-            continue // not from RustDesk
+            continue // not from the PC program
         }
         if (answer.cmd == "pong" && answer.id == partnerId) WakeAddress.parse(answer.mac)?.let { return it }
     }

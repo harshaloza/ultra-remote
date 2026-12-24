@@ -3,7 +3,7 @@
     windows_subsystem = "windows"
 )]
 
-use librustdesk::*;
+use libultraremote::*;
 
 fn main() {
     if !common::global_init() {
