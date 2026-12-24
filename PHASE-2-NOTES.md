@@ -343,4 +343,6 @@ Checked: tests of the address, the signal, the network's broadcast address and t
 - The connection for files needs no second code: the PC accepts it as part of the same session.
 - The code is never logged or saved. "Trust this device" isn't offered, so the code is asked for every time.
 
-Checked: tests of the PC's answers and of the message; previews of the code screen. Not checked live yet.
+Checked: tests of the PC's answers and of the message; previews of the code screen.
+
+On the phone (Galaxy A55, 2026-12-24, our Windows program): the PC asked for the code, and the session started 16 seconds later with the right one. Not checked live: a wrong code, the 3-minute limit, opening files in a session that needed a code.
