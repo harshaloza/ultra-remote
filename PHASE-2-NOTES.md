@@ -429,3 +429,14 @@ After that, live on the own server: connected through its relay at 12:39:56, and
 - Tapped during a session with that PC: goes back to it. With another PC: a message to end the session first. After a failed connection: opens the tapped PC.
 
 Checked: tests through the whole app, and previews. Live on the Galaxy A55 (2026-12-24): added through the menu, then tapped with the app open and with it closed; both times it opened at the PC with the password field ready. Not checked live: returning to a running session, the fingerprint question from the icon, renaming, and switching an icon off and on.
+
+## 2w. Copying pictures
+
+- A picture copied on one side can be pasted on the other, under the same setting as text ("Share what you copy").
+- From the PC: Windows' host sends bare pixels (`ImageRgba`) and/or a PNG. When there is text too, the text wins, because cells and formatted text come with a picture of themselves. The picture is saved as a PNG in the app's cache and offered through a `FileProvider`; only the newest is kept. Limit: 16 million pixels.
+- To the PC: sent as `ImagePng`, which the host also offers as a bitmap for older programs. At most 6 MB, or 1.5 MB on mobile data, because everything else waits while it is sent; a larger one is made smaller. A short message says when it was sent.
+- What is copied on the PC now also arrives while another app is in front. Android lets an app read the clipboard only in front, so a phone copy crosses when the user comes back to the session.
+- Copied files, and Copy on a picture file in Explorer, don't cross; use Files.
+
+Checked: tests with real picture files, damaged ones, wrong sizes, and that nothing is sent back. Installed on the Galaxy A55 at 13:30, not checked live yet.
+Drive C: was full (151 MB) on 2026-12-24 and made tests fail with "not enough space"; the local test setup now keeps its temporary files in `app/build/preview/tmp`.

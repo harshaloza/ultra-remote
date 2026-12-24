@@ -19,6 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
 import net.ultraremote.app.chat.Chat
 import net.ultraremote.app.chat.ChatLine
+import net.ultraremote.app.clipboard.Copied
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
@@ -191,12 +192,10 @@ class RustDeskProtocolEngine(
         conversation.add(fromPc = false, text)?.let { toSay.trySend(it) }
     }
 
-    private val copied = Channel<String>(Channel.CONFLATED)
+    private val copied = Channel<Copied>(Channel.CONFLATED)
     override val copiedOnPc = copied.receiveAsFlow()
 
-    override fun sendCopied(text: String) {
-        io.launch { session?.sendCopied(text) }
-    }
+    override suspend fun sendCopied(copied: Copied): Boolean = withContext(Dispatchers.IO) { session?.sendCopied(copied) == true }
 
     @Volatile private var options = SessionOptions()
     @Volatile private var sound: SoundPlayer? = null
@@ -378,7 +377,7 @@ class RustDeskProtocolEngine(
                     player.submit(ev.packet)
                 }
                 is RustDeskSession.Event.Said -> conversation.add(fromPc = true, ev.text)
-                is RustDeskSession.Event.Copied -> copied.trySend(ev.text)
+                is RustDeskSession.Event.Copied -> copied.trySend(ev.what)
                 is RustDeskSession.Event.Rejected ->
                     // LOGIN_MSG_PASSWORD_WRONG in src/client.rs
                     if (ev.reason != "Wrong Password") finish("The PC refused the connection: ${ev.reason}")

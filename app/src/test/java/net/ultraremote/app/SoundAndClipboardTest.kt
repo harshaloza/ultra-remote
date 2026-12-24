@@ -4,6 +4,7 @@ import com.github.luben.zstd.Zstd
 import com.google.protobuf.ByteString
 import net.ultraremote.app.clipboard.ClipboardCodec
 import net.ultraremote.app.clipboard.ClipboardSync
+import net.ultraremote.app.clipboard.Copied
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.proto.Clipboard
 import net.ultraremote.app.proto.ClipboardFormat
@@ -11,9 +12,11 @@ import net.ultraremote.app.proto.OptionMessage.BoolOption
 import net.ultraremote.app.protocol.rustdesk.RustDeskSession
 import net.ultraremote.app.sound.SoundPlayer
 import net.ultraremote.app.sound.SoundQueue
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SoundAndClipboardTest {
@@ -23,7 +26,7 @@ class SoundAndClipboardTest {
 
     @Test fun text_survives_the_trip_packed_or_not() {
         val text = "héllo नमस्ते 😀 ".repeat(50)
-        assertEquals(text, ClipboardCodec.text(listOf(ClipboardCodec.message(text).clipboard)))
+        assertEquals(text, ClipboardCodec.text(listOf(ClipboardCodec.message(Copied.Text(text)).clipboard)))
         assertEquals(text, ClipboardCodec.text(listOf(item(Zstd.compress(text.toByteArray()), true))))
     }
 
@@ -37,6 +40,50 @@ class SoundAndClipboardTest {
         assertNull(ClipboardCodec.text(listOf(item(byteArrayOf(1, 2, 3, 4, 5), true))))
         val bomb = Zstd.compress(ByteArray(64 * 1024 * 1024))
         assertNull(ClipboardCodec.text(listOf(item(bomb, true))))
+    }
+
+    private fun rgba(w: Int, h: Int, bytes: ByteArray, packed: Boolean) =
+        item(bytes, packed, ClipboardFormat.ImageRgba).toBuilder().setWidth(w).setHeight(h).build()
+
+    @Test fun a_picture_is_taken_when_there_is_no_text() {
+        val pixels = ByteArray(3 * 2 * 4) { it.toByte() }
+        val png = item(byteArrayOf(9), false, ClipboardFormat.ImagePng)
+        for (packed in listOf(false, true)) {
+            val sent = rgba(3, 2, if (packed) Zstd.compress(pixels) else pixels, packed)
+            val got = ClipboardCodec.read(listOf(png, sent)) as Copied.Pixels
+            assertEquals(3 to 2, got.width to got.height)
+            assertArrayEquals(pixels, got.rgba)
+            // Cells copied from a spreadsheet come with a picture of themselves.
+            assertEquals("a", (ClipboardCodec.read(listOf(sent, item("a".toByteArray(), false))) as Copied.Text).text)
+            assertTrue(ClipboardCodec.read(listOf(sent, item(" ".toByteArray(), false))) is Copied.Pixels)
+        }
+        assertArrayEquals(byteArrayOf(9), (ClipboardCodec.read(listOf(png)) as Copied.Picture).file)
+    }
+
+    @Test fun pictures_that_lie_about_their_size_are_refused() {
+        val ok = ByteArray(24)
+        assertNull(ClipboardCodec.read(listOf(rgba(3, 3, ok, false))))
+        assertNull(ClipboardCodec.read(listOf(rgba(3, 3, Zstd.compress(ok), true))))
+        assertNull(ClipboardCodec.read(listOf(rgba(3, 1, Zstd.compress(ok), true))))
+        assertNull(ClipboardCodec.read(listOf(rgba(-3, -2, ok, false))))
+        assertNull(ClipboardCodec.read(listOf(rgba(65536, 65536, ok, false))))
+        assertNull(ClipboardCodec.read(listOf(rgba(3, 2, byteArrayOf(1, 2, 3), true))))
+    }
+
+    @Test fun a_picture_goes_to_the_pc_as_png() {
+        val sent = ClipboardCodec.message(Copied.Picture(byteArrayOf(1, 2))).clipboard
+        assertEquals(ClipboardFormat.ImagePng, sent.format)
+        assertFalse(sent.compress)
+        assertArrayEquals(byteArrayOf(1, 2), sent.content.toByteArray())
+    }
+
+    @Test fun the_same_text_crosses_again_after_a_picture() {
+        val pc = mutableListOf<String>()
+        val sync = ClipboardSync(pc::add) {}
+        sync.copiedOnPhone("a"); sync.copiedOnPhone("a")
+        sync.pictureCopied()
+        sync.copiedOnPhone("a")
+        assertEquals(listOf("a", "a"), pc)
     }
 
     @Test fun copied_text_never_bounces_back() {
@@ -56,7 +103,7 @@ class SoundAndClipboardTest {
     }
 
     @Test fun events_do_not_print_copied_text() {
-        assertFalse(RustDeskSession.Event.Copied("secret").toString().contains("secret"))
+        assertFalse(RustDeskSession.Event.Copied(Copied.Text("secret")).toString().contains("secret"))
     }
 
     @Test fun host_is_told_what_we_want() {

@@ -3,6 +3,7 @@ package net.ultraremote.app.session
 import android.graphics.Bitmap
 import android.view.Surface
 import kotlinx.coroutines.flow.StateFlow
+import net.ultraremote.app.clipboard.Copied
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
@@ -30,7 +31,7 @@ class SessionManager(private val engine: ProtocolEngine) {
     val chat get() = engine.chat
     fun say(text: String) = engine.say(text)
     val copiedOnPc = engine.copiedOnPc
-    fun sendCopied(text: String) = engine.sendCopied(text)
+    suspend fun sendCopied(copied: Copied) = engine.sendCopied(copied)
     fun showDisplay(index: Int) = engine.showDisplay(index)
     fun setQuality(quality: PictureQuality) = engine.setQuality(quality)
     fun restartPc() = engine.restartPc()

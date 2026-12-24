@@ -5,6 +5,7 @@ import android.view.Surface
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import net.ultraremote.app.chat.ChatLine
+import net.ultraremote.app.clipboard.Copied
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
@@ -40,11 +41,11 @@ interface ProtocolEngine {
     /** Queue a mouse/keyboard event for the peer. Never blocks; order is kept. */
     fun sendInput(event: InputEvent)
 
-    /** Text copied on the PC. Only the newest is kept when nobody is collecting. */
-    val copiedOnPc: Flow<String>
+    /** Text or a picture copied on the PC. Only the newest is kept when nobody is collecting. */
+    val copiedOnPc: Flow<Copied>
 
-    /** Put text copied on the phone on the PC's clipboard. */
-    fun sendCopied(text: String)
+    /** Put something copied on the phone on the PC's clipboard. @return false when it can't have reached the PC. */
+    suspend fun sendCopied(copied: Copied): Boolean
 
     /** What was said in this session, oldest first. */
     val chat: StateFlow<List<ChatLine>>

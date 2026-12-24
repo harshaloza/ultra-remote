@@ -89,6 +89,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import net.ultraremote.app.clipboard.PhonePictures
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.SettingsStore
 import net.ultraremote.app.domain.model.PictureQuality
@@ -128,7 +129,10 @@ fun RemoteScreen(
         // Sound would compete with the picture for a slow link, so on mobile data it waits to be asked for.
         vm.connect(partnerId, SessionOptions(settings.sound && !ConnectionManager.onMeteredNetwork(), share))
     }
-    if (connected && share) SharedClipboard(vm.copiedOnPc, vm::sendCopied)
+    if (share) SharedClipboard(
+        connected, vm.copiedOnPc, vm::sendCopied,
+        maxPicture = { PhonePictures.limit(ConnectionManager.onMeteredNetwork()) }, tell = { vm.tell(Notice(it)) },
+    )
 
     // Asked once, on the first connection; the session works either way.
     val askToNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}

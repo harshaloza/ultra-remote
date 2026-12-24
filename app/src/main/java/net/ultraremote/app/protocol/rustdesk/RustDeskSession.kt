@@ -73,7 +73,7 @@ class RustDeskSession(
         data class SoundFormat(val sampleRate: Int, val channels: Int) : Event
         /** Not data classes, so that logging an event can't print what it carries. */
         class Sound(val packet: ByteArray) : Event
-        class Copied(val text: String) : Event
+        class Copied(val what: net.ultraremote.app.clipboard.Copied) : Event
         class Said(val text: String) : Event
         data class VideoFrame(val data: ByteArray, val key: Boolean, val ptsMs: Long, val codec: Codec) : Event
         data class Rejected(val reason: String) : Event
@@ -249,13 +249,12 @@ class RustDeskSession(
 
     @Volatile private var clipboardAllowed = true
 
-    /** Give the PC text copied on the phone, unless either side has sharing switched off. */
-    fun sendCopied(text: String) {
-        if (loggedIn && options.shareClipboard && clipboardAllowed) runCatching { send(ClipboardCodec.message(text)) }
-    }
+    /** Give the PC what was copied on the phone, unless either side has sharing switched off. @return false when it can't have reached the PC. */
+    fun sendCopied(copied: net.ultraremote.app.clipboard.Copied): Boolean =
+        loggedIn && options.shareClipboard && clipboardAllowed && runCatching { send(ClipboardCodec.message(copied)) }.isSuccess
 
     private fun emitCopied(items: List<Clipboard>, onEvent: (Event) -> Unit) {
-        if (options.shareClipboard) ClipboardCodec.text(items)?.let { onEvent(Event.Copied(it)) }
+        if (options.shareClipboard) ClipboardCodec.read(items)?.let { onEvent(Event.Copied(it)) }
     }
 
     /** While off, the host sends no sound at all, so it costs no data. */

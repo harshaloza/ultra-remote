@@ -19,4 +19,18 @@ object Zstd {
             out.toByteArray()
         }
     }.getOrNull()
+
+    /** For something large whose size is known. Null when [bytes] don't unpack to exactly [size]. */
+    fun unpackExactly(bytes: ByteArray, size: Int): ByteArray? = runCatching {
+        ZstdInputStream(bytes.inputStream()).use { input ->
+            val out = ByteArray(size)
+            var at = 0
+            while (at < size) {
+                val n = input.read(out, at, size - at)
+                if (n < 0) return null
+                at += n
+            }
+            out.takeIf { input.read() < 0 }
+        }
+    }.getOrNull()
 }

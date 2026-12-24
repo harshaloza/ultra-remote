@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import net.ultraremote.app.clipboard.Copied
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
@@ -50,7 +51,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     fun setVideoSurface(surface: Surface?) = session.setVideoSurface(surface)
 
     val copiedOnPc = session.copiedOnPc
-    fun sendCopied(text: String) = session.sendCopied(text)
+    suspend fun sendCopied(copied: Copied) = session.sendCopied(copied)
 
     private val _sound = MutableStateFlow(false)
     val sound = _sound.asStateFlow()

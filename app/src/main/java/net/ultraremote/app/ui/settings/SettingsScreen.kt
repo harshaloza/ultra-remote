@@ -50,7 +50,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Section("During a session") {
-                Toggle("Share copied text", "Copy on one device and paste on the other.", share) {
+                Toggle("Share what you copy", "Copy text or a picture on one device and paste it on the other.", share) {
                     share = it; store.shareClipboard = it
                 }
                 Spacer(Modifier.height(16.dp))

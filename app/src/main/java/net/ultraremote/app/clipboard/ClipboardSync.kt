@@ -24,6 +24,9 @@ class ClipboardSync(
         toPhone(clean)
     }
 
+    /** A picture took the place of the last text, so that text may cross again. */
+    fun pictureCopied() { last = null }
+
     companion object {
         const val MAX_CHARS = 200_000
     }
