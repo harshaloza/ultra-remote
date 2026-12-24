@@ -12,10 +12,10 @@
 #include "utils.h"
 #include "service_control.h"
 
-typedef char** (*FUNC_RUSTDESK_CORE_MAIN)(int*);
-typedef void (*FUNC_RUSTDESK_FREE_ARGS)( char**, int);
-typedef int (*FUNC_RUSTDESK_GET_APP_NAME)(wchar_t*, int);
-typedef int (*FUNC_RUSTDESK_IS_DISABLE_INSTALLATION)();
+typedef char** (*FUNC_ULTRA_CORE_MAIN)(int*);
+typedef void (*FUNC_ULTRA_FREE_ARGS)( char**, int);
+typedef int (*FUNC_ULTRA_GET_APP_NAME)(wchar_t*, int);
+typedef int (*FUNC_ULTRA_IS_DISABLE_INSTALLATION)();
 /// Note: `--server`, `--service` are already handled in [core_main.rs].
 const std::vector<std::string> parameters_white_list = {"--install", "--cm"};
 
@@ -33,15 +33,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     std::cout << "Failed to load libultraremote.dll." << std::endl;
     return EXIT_FAILURE;
   }
-  FUNC_RUSTDESK_CORE_MAIN rustdesk_core_main =
-      (FUNC_RUSTDESK_CORE_MAIN)GetProcAddress(hInstance, "rustdesk_core_main_args");
-  if (!rustdesk_core_main)
+  FUNC_ULTRA_CORE_MAIN ultra_core_main =
+      (FUNC_ULTRA_CORE_MAIN)GetProcAddress(hInstance, "ultra_core_main_args");
+  if (!ultra_core_main)
   {
-    std::cout << "Failed to get rustdesk_core_main." << std::endl;
+    std::cout << "Failed to get ultra_core_main." << std::endl;
     return EXIT_FAILURE;
   }
-  FUNC_RUSTDESK_FREE_ARGS free_c_args =
-      (FUNC_RUSTDESK_FREE_ARGS)GetProcAddress(hInstance, "free_c_args");
+  FUNC_ULTRA_FREE_ARGS free_c_args =
+      (FUNC_ULTRA_FREE_ARGS)GetProcAddress(hInstance, "free_c_args");
   if (!free_c_args)
   {
     std::cout << "Failed to get free_c_args." << std::endl;
@@ -55,7 +55,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   int args_len = 0;
-  char** c_args = rustdesk_core_main(&args_len);
+  char** c_args = ultra_core_main(&args_len);
   if (!c_args)
   {
     std::string args_str = "";
@@ -67,10 +67,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
   std::vector<std::string> rust_args(c_args, c_args + args_len);
   free_c_args(c_args, args_len);
-  FUNC_RUSTDESK_IS_DISABLE_INSTALLATION rustdesk_is_disable_installation =
-      (FUNC_RUSTDESK_IS_DISABLE_INSTALLATION)GetProcAddress(hInstance, "rustdesk_is_disable_installation");
+  FUNC_ULTRA_IS_DISABLE_INSTALLATION ultra_is_disable_installation =
+      (FUNC_ULTRA_IS_DISABLE_INSTALLATION)GetProcAddress(hInstance, "ultra_is_disable_installation");
   bool is_disable_installation =
-      rustdesk_is_disable_installation && rustdesk_is_disable_installation() != 0;
+      ultra_is_disable_installation && ultra_is_disable_installation() != 0;
   const auto installParam = std::string("--install");
   // Flutter reads the original process command line, not only rust_args, so
   // remove the `--install` injected by the portable wrapper here as well. This
@@ -85,10 +85,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   std::wstring app_name = L"UltraRemote";
-  FUNC_RUSTDESK_GET_APP_NAME get_rustdesk_app_name = (FUNC_RUSTDESK_GET_APP_NAME)GetProcAddress(hInstance, "get_rustdesk_app_name");
-  if (get_rustdesk_app_name) {
+  FUNC_ULTRA_GET_APP_NAME get_ultra_app_name = (FUNC_ULTRA_GET_APP_NAME)GetProcAddress(hInstance, "get_ultra_app_name");
+  if (get_ultra_app_name) {
     wchar_t app_name_buffer[512] = {0};
-    if (get_rustdesk_app_name(app_name_buffer, 512) == 0) {
+    if (get_ultra_app_name(app_name_buffer, 512) == 0) {
       app_name = std::wstring(app_name_buffer);
     }
   }

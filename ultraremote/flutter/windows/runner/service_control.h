@@ -1,5 +1,5 @@
-#ifndef RUSTDESK_RUNNER_SERVICE_CONTROL_H_
-#define RUSTDESK_RUNNER_SERVICE_CONTROL_H_
+#ifndef ULTRA_RUNNER_SERVICE_CONTROL_H_
+#define ULTRA_RUNNER_SERVICE_CONTROL_H_
 
 #include <windows.h>
 #include <shellapi.h>
@@ -180,4 +180,4 @@ inline std::optional<DWORD> HandleCommand(const wchar_t* command_line) {
 
 }  // namespace service_control
 
-#endif  // RUSTDESK_RUNNER_SERVICE_CONTROL_H_
+#endif  // ULTRA_RUNNER_SERVICE_CONTROL_H_

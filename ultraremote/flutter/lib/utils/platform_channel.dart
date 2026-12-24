@@ -14,9 +14,9 @@ class RdPlatformChannel {
   static RdPlatformChannel get instance => _windowUtil;
 
   final MethodChannel _hostMethodChannel =
-      MethodChannel("org.rustdesk.rustdesk/host");
+      MethodChannel("net.ultraremote/host");
   final MethodChannel _shortcutsInhibitChannel =
-      MethodChannel("org.rustdesk.rustdesk/shortcuts_inhibit");
+      MethodChannel("net.ultraremote/shortcuts_inhibit");
 
   /// Let this sub-window inhibit compositor shortcuts on Wayland while it has
   /// focus.

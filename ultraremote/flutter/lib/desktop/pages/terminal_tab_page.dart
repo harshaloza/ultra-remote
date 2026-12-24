@@ -496,7 +496,7 @@ class _TerminalTabPageState extends State<TerminalTabPage> {
     // Add keyboard shortcut handler
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
 
-    rustDeskWinManager.setMethodHandler((call, fromWindowId) async {
+    ultraWinManager.setMethodHandler((call, fromWindowId) async {
       print("[Remote Terminal] call ${call.method} from window $fromWindowId");
       if (call.method == kWindowEventNewTerminal) {
         final args = jsonDecode(call.arguments);

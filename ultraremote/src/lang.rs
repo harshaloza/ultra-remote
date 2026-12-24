@@ -489,7 +489,7 @@ mod test {
     fn test_id_input_tips_show_the_syntax_the_id_field_accepts() {
         use super::*;
 
-        // The ID field parses `<id>@<server>?key=<key>` and `<id>@public` literally.
+        // The ID field parses `<id>@<server>?key=<key>` literally.
         let query = hbb_common::regex::Regex::new(r"\?(\w+)=").unwrap();
         for table in [&*ca::T, &*da::T, &*es::T, &*hr::T] {
             for key in ["id_input_tip", "web_id_input_tip"] {
@@ -498,7 +498,6 @@ mod test {
                     continue;
                 }
                 assert!(value.contains("?key="), "{key:?} => {value:?}");
-                assert!(value.contains("<id>@public"), "{key:?} => {value:?}");
                 for found in query.captures_iter(value) {
                     assert_eq!(&found[1], "key", "{key:?} => {value:?}");
                 }

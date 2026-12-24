@@ -101,7 +101,7 @@ class _ViewCameraTabPageState extends State<ViewCameraTabPage> {
       _update_remote_count();
     }
     tabController.onRemoved = (_, id) => onRemoveId(id);
-    rustDeskWinManager.setMethodHandler(_remoteMethodHandler);
+    ultraWinManager.setMethodHandler(_remoteMethodHandler);
   }
 
   @override
