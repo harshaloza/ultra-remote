@@ -438,5 +438,5 @@ Checked: tests through the whole app, and previews. Live on the Galaxy A55 (2026
 - What is copied on the PC now also arrives while another app is in front. Android lets an app read the clipboard only in front, so a phone copy crosses when the user comes back to the session.
 - Copied files, and Copy on a picture file in Explorer, don't cross; use Files.
 
-Checked: tests with real picture files, damaged ones, wrong sizes, and that nothing is sent back. Installed on the Galaxy A55 at 13:30, not checked live yet.
+Checked: tests with real picture files, damaged ones, wrong sizes, and that nothing is sent back. Live between the Galaxy A55 and the PC over Wi-Fi (2026-12-24, 13:40): a 640x400 picture copied on the PC was on the phone in under half a second, and a 900x600 one copied in Samsung's Gallery was on the PC within a second of returning to the session; every pixel the same both ways, and Windows offered it as PNG and as a bitmap. Not checked live: pasting into another phone app, large photos, mobile data.
 Drive C: was full (151 MB) on 2026-12-24 and made tests fail with "not enough space"; the local test setup now keeps its temporary files in `app/build/preview/tmp`.
