@@ -375,3 +375,10 @@ Checked: a film of the bug on the phone; tests of the wheel on four screen sizes
 - Every session starts with the trackpad, and it is the first choice under Input.
 
 Checked: tests and previews. On the phone (Galaxy A55, 2026-12-24) the user reports that dragging is smooth. Not confirmed live: the corners, the second ring, and a phone held sideways.
+
+## 2q. Our own arrow, and the floating button first
+
+- The mouse pointer in a session is the arrow of our logo (`PointerArrow.kt`): green, with a dark edge and a thin light one, so it shows on every background. It is only drawn on the phone; the pointer on the PC, and in screenshots and recordings, is not changed.
+- The floating button is the default, and the first choice under More > Buttons. Someone who chose the bar keeps it.
+
+Checked: tests, and previews of the arrow on six backgrounds with its tip marked. Not checked live yet.

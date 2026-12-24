@@ -30,7 +30,7 @@ class SettingsStore(context: Context) {
 
     /** One floating button during a session, instead of the bar. */
     var floatingButton: Boolean
-        get() = prefs.getBoolean(KEY_FLOATING, false)
+        get() = prefs.getBoolean(KEY_FLOATING, true)
         set(value) = prefs.edit().putBoolean(KEY_FLOATING, value).apply()
 
     /** Where the user left it: at which side, and how far down from 0 to 1. */

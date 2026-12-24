@@ -66,9 +66,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -393,12 +390,7 @@ private fun RemotePicture(
             Canvas(Modifier.fillMaxSize().then(touch)) {
                 val p = pointer ?: return@Canvas
                 if (!status.videoShown) return@Canvas
-                val at = view.frame.toPhone(p.x, p.y)
-                translate(at.x, at.y) {
-                    val arrow = arrowPath(1.dp.toPx())
-                    drawPath(arrow, Color.White)
-                    drawPath(arrow, Color.Black, style = Stroke(1.dp.toPx()))
-                }
+                pointerArrow(view.frame.toPhone(p.x, p.y))
             }
             val notice = when {
                 !status.controlAllowed -> "View only: the PC doesn't allow control"
@@ -515,13 +507,6 @@ fun RecordingTimer(since: Long?, onStop: () -> Unit) {
             )
         }
     }
-}
-
-/** A mouse arrow with its tip at the origin. */
-private fun arrowPath(unit: Float) = Path().apply {
-    moveTo(0f, 0f)
-    for ((x, y) in listOf(0 to 14, 3 to 11, 5 to 16, 7 to 15, 5 to 10, 10 to 10)) lineTo(x * unit, y * unit)
-    close()
 }
 
 private val TOOLBAR_SIZE = 80.dp

@@ -78,7 +78,7 @@ fun SessionMenu(
             }
 
             Heading("Buttons")
-            Choices(listOf("Bar", "Floating"), chosen = if (floating) 1 else 0) { onFloating(it == 1); onClose() }
+            Choices(listOf("Floating", "Bar"), chosen = if (floating) 0 else 1) { onFloating(it == 0); onClose() }
 
             Heading("Save to this phone")
             Action(Icons.Filled.PhotoCamera, "Take a screenshot", enabled = status.videoShown) { onScreenshot(); onClose() }
