@@ -8,6 +8,7 @@ import net.ultraremote.app.chat.ChatLine
 import net.ultraremote.app.clipboard.Copied
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
+import net.ultraremote.app.domain.model.ScreenSize
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionStatus
 import net.ultraremote.app.files.RemoteFiles
@@ -60,6 +61,9 @@ interface ProtocolEngine {
 
     /** Show another of the PC's screens, by its place in [SessionStatus.displays]. */
     fun showDisplay(index: Int)
+
+    /** Give the shown screen another size, one of [SessionStatus.sizes]. The PC undoes it when the session ends. */
+    fun setScreenSize(size: ScreenSize)
 
     fun setQuality(quality: PictureQuality)
 

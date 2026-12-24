@@ -60,6 +60,10 @@ data class SessionStatus(
     val hostName: String = "",
     val displays: List<RemoteDisplay> = emptyList(),
     val currentDisplay: Int = 0,
+    /** The sizes the shown screen can have. Empty when the PC doesn't say. */
+    val sizes: List<ScreenSize> = emptyList(),
+    /** Its size before anyone changed it from afar. */
+    val normalSize: ScreenSize? = null,
     /**
      * True when RustDesk runs on the PC as an installed service. Only then does Ctrl+Alt+Del work,
      * and can the Windows sign-in screen be seen and used from here.

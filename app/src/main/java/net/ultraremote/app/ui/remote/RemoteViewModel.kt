@@ -20,10 +20,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import net.ultraremote.app.clipboard.Copied
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
+import net.ultraremote.app.domain.model.ScreenSize
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.chat.ChatWatch
@@ -62,6 +64,19 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun showDisplay(index: Int) = session.showDisplay(index)
+
+    private var resizing: Job? = null
+
+    fun setScreenSize(size: ScreenSize) {
+        resizing?.cancel()
+        resizing = viewModelScope.launch {
+            session.setScreenSize(size)
+            // The PC says nothing when it can't.
+            val done = withTimeoutOrNull(8_000) { status.first { it.remoteWidth == size.width && it.remoteHeight == size.height } }
+            if (done == null && status.value.state == SessionState.CONNECTED) tell(Notice("The PC didn't change to $size"))
+        }
+    }
+
     fun setQuality(quality: PictureQuality) = session.setQuality(quality)
     fun taskManager() = session.taskManager()
     fun ctrlAltDel() = session.ctrlAltDel()

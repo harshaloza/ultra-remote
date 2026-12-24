@@ -440,3 +440,14 @@ Checked: tests through the whole app, and previews. Live on the Galaxy A55 (2026
 
 Checked: tests with real picture files, damaged ones, wrong sizes, and that nothing is sent back. Live between the Galaxy A55 and the PC over Wi-Fi (2026-12-24, 13:40): a 640x400 picture copied on the PC was on the phone in under half a second, and a 900x600 one copied in Samsung's Gallery was on the PC within a second of returning to the session; every pixel the same both ways, and Windows offered it as PNG and as a bitmap. Not checked live: pasting into another phone app, large photos, mobile data.
 Drive C: was full (151 MB) on 2026-12-24 and made tests fail with "not enough space"; the local test setup now keeps its temporary files in `app/build/preview/tmp`.
+
+## 2x. Screen size
+
+- Session menu > Screen size: the sizes Windows lists for the shown screen (`SupportedResolutions`, in the login answer and in every `SwitchDisplay`). Sizes in the screen's own shape first, nothing under 600 pixels (`domain/model/ScreenSize.kt`).
+- Sent as `change_display_resolution` (host 1.2.4 or later). The host never says that it failed, so after 8 seconds without a change the app says so.
+- The host puts the normal size back when the last session to it ends. It stores the new size in Windows' settings, so if the PC loses power or the host program is killed during a session, the size stays and has to be put back in Windows' display settings.
+- After a lost connection the app asks for the chosen size again, because the host may have put the normal one back by then.
+- The video decoder now starts over when the size changes, not only when the screen does.
+- Not while recording: a video file has one size. Not when the PC doesn't allow control: the host ignores it.
+
+Checked: tests, the simulated PC (size asked, asked again after a lost connection, not after going back to normal) and previews. Not installed or checked live yet.

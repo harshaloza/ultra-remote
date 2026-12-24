@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import net.ultraremote.app.domain.model.PictureQuality
+import net.ultraremote.app.domain.model.ScreenSize
 import net.ultraremote.app.domain.model.SessionStatus
 
 private enum class Confirm { LOCK, RESTART }
@@ -47,6 +49,7 @@ fun SessionMenu(
     onMouseSpeed: () -> Unit = {},
     onClose: () -> Unit,
 ) {
+    var sizing by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
 
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -80,6 +83,17 @@ fun SessionMenu(
                     chosen = status.currentDisplay,
                 ) { vm.showDisplay(it); onClose() }
             }
+
+            val changeable = status.sizes.size > 1
+            Action(
+                Icons.Filled.AspectRatio, "Screen size",
+                note = when {
+                    !changeable -> "The PC offers no other sizes"
+                    recording -> "Stop recording first"
+                    else -> "Now ${status.remoteWidth} × ${status.remoteHeight}. A smaller one makes text larger"
+                },
+                enabled = changeable && !recording && status.controlAllowed,
+            ) { sizing = true }
 
             Heading("Buttons")
             Choices(listOf("Floating", "Bar"), chosen = if (floating) 0 else 1) { onFloating(it == 0); onClose() }
@@ -135,6 +149,11 @@ fun SessionMenu(
             ) { confirm = Confirm.RESTART }
         }
     }
+
+    if (sizing) ScreenSizeDialog(
+        status.sizes, status.normalSize, ScreenSize(status.remoteWidth, status.remoteHeight),
+        onChoose = { vm.setScreenSize(it); onClose() }, onClose = { sizing = false },
+    )
 
     confirm?.let { what ->
         val shutOut = if (status.signInScreenReachable) "" else

@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import net.ultraremote.app.clipboard.Copied
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
+import net.ultraremote.app.domain.model.ScreenSize
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionStatus
 import net.ultraremote.app.files.SaveTarget
@@ -33,6 +34,7 @@ class SessionManager(private val engine: ProtocolEngine) {
     val copiedOnPc = engine.copiedOnPc
     suspend fun sendCopied(copied: Copied) = engine.sendCopied(copied)
     fun showDisplay(index: Int) = engine.showDisplay(index)
+    fun setScreenSize(size: ScreenSize) = engine.setScreenSize(size)
     fun setQuality(quality: PictureQuality) = engine.setQuality(quality)
     fun restartPc() = engine.restartPc()
     fun lockPc() = engine.sendInput(InputEvent.Key(RemoteKey.LOCK_PC))

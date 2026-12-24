@@ -5,10 +5,12 @@ import com.google.protobuf.InvalidProtocolBufferException
 import net.ultraremote.app.clipboard.ClipboardCodec
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.RemoteDisplay
+import net.ultraremote.app.domain.model.ScreenSize
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.proto.Auth2FA
 import net.ultraremote.app.proto.ChatMessage
 import net.ultraremote.app.proto.Clipboard
+import net.ultraremote.app.proto.DisplayResolution
 import net.ultraremote.app.proto.FileTransfer
 import net.ultraremote.app.proto.ImageQuality
 import net.ultraremote.app.proto.LoginRequest
@@ -18,7 +20,9 @@ import net.ultraremote.app.proto.Misc
 import net.ultraremote.app.proto.OptionMessage
 import net.ultraremote.app.proto.PeerInfo
 import net.ultraremote.app.proto.PermissionInfo
+import net.ultraremote.app.proto.Resolution
 import net.ultraremote.app.proto.SupportedDecoding
+import net.ultraremote.app.proto.SupportedResolutions
 import net.ultraremote.app.proto.SwitchDisplay
 import net.ultraremote.app.proto.VideoFrame
 import net.ultraremote.app.transport.Transport
@@ -58,7 +62,10 @@ class RustDeskSession(
         data class LoggedIn(val width: Int, val height: Int, val host: String, val signInScreenReachable: Boolean) : Event
         data class Displays(val all: List<RemoteDisplay>) : Event
         /** The host now shows another screen, or the shown one changed size. */
-        data class DisplayShown(val index: Int, val width: Int, val height: Int) : Event
+        data class DisplayShown(
+            val index: Int, val width: Int, val height: Int,
+            val sizes: List<ScreenSize> = emptyList(), val normal: ScreenSize? = null,
+        ) : Event
         data class AdminWindowInFront(val inFront: Boolean) : Event
         data class AdminQuestionOpen(val open: Boolean) : Event
         data class FilesAllowed(val allowed: Boolean) : Event
@@ -124,7 +131,7 @@ class RustDeskSession(
                     Message.UnionCase.MISC -> when (msg.misc.unionCase) {
                         Misc.UnionCase.SWITCH_DISPLAY -> msg.misc.switchDisplay.let {
                             onEvent(Event.DisplayOrigin(it.x, it.y))
-                            onEvent(Event.DisplayShown(it.display, it.width, it.height))
+                            onEvent(Event.DisplayShown(it.display, it.width, it.height, sizesOf(it.resolutions), sizeOf(it.originalResolution)))
                         }
                         // Sent only when RustDesk on the PC lacks the rights to click there.
                         Misc.UnionCase.FOREGROUND_WINDOW_ELEVATED ->
@@ -211,6 +218,13 @@ class RustDeskSession(
         if (loggedIn) runCatching { send(misc { setSwitchDisplay(SwitchDisplay.newBuilder().setDisplay(index)) }) }
     }
 
+    fun setScreenSize(index: Int, size: ScreenSize) {
+        val wire = Resolution.newBuilder().setWidth(size.width).setHeight(size.height)
+        if (loggedIn) runCatching {
+            send(misc { setChangeDisplayResolution(DisplayResolution.newBuilder().setDisplay(index).setResolution(wire)) })
+        }
+    }
+
     fun setQuality(quality: PictureQuality) {
         val wire = when (quality) {
             PictureQuality.SHARP -> ImageQuality.Best
@@ -288,7 +302,9 @@ class RustDeskSession(
                     )
                 )
                 onEvent(Event.Displays(displaysOf(answer.pc)))
-                if (d != null) onEvent(Event.DisplayShown(displays.indexOf(d), d.width, d.height))
+                if (d != null) onEvent(
+                    Event.DisplayShown(displays.indexOf(d), d.width, d.height, sizesOf(answer.pc.resolutions), sizeOf(d.originalResolution))
+                )
             }
         }
         return true
@@ -335,6 +351,11 @@ class RustDeskSession(
         private fun bool(b: Boolean) = if (b) OptionMessage.BoolOption.Yes else OptionMessage.BoolOption.No
 
         fun displaysOf(info: PeerInfo): List<RemoteDisplay> = info.displaysList.map { RemoteDisplay(it.width, it.height) }
+
+        private fun sizesOf(r: SupportedResolutions) = r.resolutionsList.mapNotNull(::sizeOf)
+
+        /** Null when the PC left it out. */
+        private fun sizeOf(r: Resolution) = if (r.width > 0 && r.height > 0) ScreenSize(r.width, r.height) else null
 
         fun misc(build: Misc.Builder.() -> Unit): Message =
             Message.newBuilder().setMisc(Misc.newBuilder().apply(build)).build()

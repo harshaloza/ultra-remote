@@ -22,6 +22,7 @@ import net.ultraremote.app.chat.ChatLine
 import net.ultraremote.app.clipboard.Copied
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
+import net.ultraremote.app.domain.model.ScreenSize
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
@@ -112,14 +113,29 @@ class RustDeskProtocolEngine(
         val old = _status.value
         _status.update {
             // No size yet for a screen just plugged in: keep the old one until its first frame.
-            if (ev.width <= 0 || ev.height <= 0) it.copy(currentDisplay = ev.index)
-            else it.copy(currentDisplay = ev.index, remoteWidth = ev.width, remoteHeight = ev.height)
+            val known = ev.width > 0 && ev.height > 0
+            it.copy(
+                currentDisplay = ev.index, sizes = ev.sizes, normalSize = ev.normal,
+                remoteWidth = if (known) ev.width else it.remoteWidth, remoteHeight = if (known) ev.height else it.remoteHeight,
+            )
         }
-        if (old.currentDisplay != ev.index) video.restart()
+        val new = _status.value
+        // The decoder is set up for one size.
+        if (old.currentDisplay != new.currentDisplay || old.remoteWidth != new.remoteWidth || old.remoteHeight != new.remoteHeight) video.restart()
     }
 
     override fun showDisplay(index: Int) {
         io.launch { session?.showDisplay(index) }
+    }
+
+    /** The size the user gave a screen in this session, and which screen. */
+    @Volatile private var chosenSize: Pair<Int, ScreenSize>? = null
+
+    override fun setScreenSize(size: ScreenSize) {
+        val st = _status.value
+        val index = st.currentDisplay
+        chosenSize = if (size == st.normalSize) null else index to size
+        io.launch { session?.setScreenSize(index, size) }
     }
 
     /** What the user chose in this session; null leaves it to the network. */
@@ -282,6 +298,8 @@ class RustDeskProtocolEngine(
     private fun restore(s: RustDeskSession) {
         chosenQuality?.let(s::setQuality)
         screenBefore?.let(s::showDisplay)
+        // The PC puts the normal size back once it notices that nobody is connected any more.
+        chosenSize?.let { (index, size) -> s.setScreenSize(index, size) }
         video.restart()
         updateAway()
     }
