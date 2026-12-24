@@ -391,4 +391,4 @@ Checked: tests, and previews of the arrow on six backgrounds with its tip marked
 - Left out of Android backups. Needs Android 11; on older phones, or without a fingerprint set up, nothing is shown.
 - Useful only with a permanent password on the PC, because a one-time password changes.
 
-Checked: tests of the locking with an ordinary key, and previews of the screens and of what is kept and removed. The real key and the fingerprint question can only be tried on the phone. Not checked live yet.
+Checked: tests of the locking with an ordinary key, and previews of the screens and of what is kept and removed. On the phone (Galaxy A55, 2026-12-24): a password was locked and unlocked with the fingerprint. It was a one-time password, so the PC refused it the second time, and the app removed it as intended. Not confirmed live: a login with a saved permanent password.
