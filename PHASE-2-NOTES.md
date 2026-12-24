@@ -400,3 +400,10 @@ Checked: tests of the locking with an ordinary key, and previews of the screens 
 - Win+L is left out, because Windows ignores it from programs; Lock the PC does that.
 
 Checked: a test that every button sends exactly the keys written on it, and previews. The user reports that they work on the PC (2026-12-24); which ones were pressed is not recorded.
+
+## 2t. Mouse speed
+
+- Arrow speed (trackpad only), scroll speed and reversed scrolling (`input/PointerFeel.kt`): seven steps each, 0.4 to 2.5 times. Normal is what it was before.
+- Input > Speed in the floating menu, or More > Mouse speed, opens them in a panel beside the picture, so a change can be tried at once. They are in Settings too, and are remembered.
+
+Checked: the real gesture code with simulated fingers at several speeds and both directions, and previews. Not checked live yet.

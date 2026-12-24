@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardCommandKey
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Mouse
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Speed
@@ -43,6 +44,7 @@ fun SessionMenu(
     floating: Boolean = false,
     onFloating: (Boolean) -> Unit = {},
     onShortcuts: () -> Unit = {},
+    onMouseSpeed: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     var confirm by remember { mutableStateOf<Confirm?>(null) }
@@ -112,6 +114,7 @@ fun SessionMenu(
             Action(
                 Icons.Filled.KeyboardCommandKey, "Shortcuts", note = "Copy, paste, switch windows and more", enabled = control,
             ) { onShortcuts(); onClose() }
+            Action(Icons.Filled.Mouse, "Mouse speed", note = "Arrow, scrolling and its direction", enabled = control) { onMouseSpeed(); onClose() }
             Action(
                 Icons.Filled.Speed, "Task Manager",
                 // It runs as administrator: in front, it would block every click from this phone.

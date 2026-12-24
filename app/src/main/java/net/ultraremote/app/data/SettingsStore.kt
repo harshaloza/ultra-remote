@@ -1,6 +1,7 @@
 package net.ultraremote.app.data
 
 import android.content.Context
+import net.ultraremote.app.input.PointerFeel
 import net.ultraremote.app.protocol.rustdesk.RustDeskProtocolEngine
 
 /**
@@ -41,12 +42,19 @@ class SettingsStore(context: Context) {
         get() = prefs.getFloat(KEY_FLOATING_DOWN, 0.6f)
         set(value) = prefs.edit().putFloat(KEY_FLOATING_DOWN, value).apply()
 
+    var pointerFeel: PointerFeel
+        get() = PointerFeel(prefs.getInt(KEY_ARROW, PointerFeel.NORMAL), prefs.getInt(KEY_SCROLL, PointerFeel.NORMAL), prefs.getBoolean(KEY_REVERSED, false))
+        set(value) = prefs.edit().putInt(KEY_ARROW, value.arrow).putInt(KEY_SCROLL, value.scroll).putBoolean(KEY_REVERSED, value.reversed).apply()
+
     /** Whether the user has been asked to allow the "session running" notification. */
     var askedToNotify: Boolean
         get() = prefs.getBoolean(KEY_ASKED_NOTIFY, false)
         set(value) = prefs.edit().putBoolean(KEY_ASKED_NOTIFY, value).apply()
 
     private companion object {
+        const val KEY_ARROW = "arrow_speed"
+        const val KEY_SCROLL = "scroll_speed"
+        const val KEY_REVERSED = "scroll_reversed"
         const val KEY_FLOATING = "floating_button"
         const val KEY_FLOATING_RIGHT = "floating_right"
         const val KEY_FLOATING_DOWN = "floating_down"

@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.SettingsStore
 import net.ultraremote.app.protocol.rustdesk.RustDeskProtocolEngine
+import net.ultraremote.app.ui.remote.PointerSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,6 +27,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var key by remember { mutableStateOf(ConnectionManager.serverKey) }
     var share by remember { mutableStateOf(store.shareClipboard) }
     var sound by remember { mutableStateOf(store.sound) }
+    var feel by remember { mutableStateOf(store.pointerFeel) }
     var floating by remember { mutableStateOf(store.floatingButton) }
     val changed = host != ConnectionManager.rendezvousHost || key != ConnectionManager.serverKey
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -61,6 +63,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Note("Changes apply from the next connection.")
+            }
+            Section("Mouse") {
+                PointerSettings(feel, { feel = it; store.pointerFeel = it })
+                Note("Arrow speed is for the trackpad. You can also change this during a session, under More, Mouse speed.")
             }
             Section("Server") {
                 Note("The server helps this phone find your PC. Both must use the same one.")

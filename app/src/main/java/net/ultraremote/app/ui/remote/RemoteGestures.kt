@@ -10,6 +10,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.dp
 import net.ultraremote.app.input.InputEvent.Button
 import net.ultraremote.app.input.MouseController
+import net.ultraremote.app.input.PointerFeel
 import kotlin.math.abs
 
 private enum class Start { TAP, MOVE, TWO_FINGERS, LONG_PRESS }
@@ -22,6 +23,7 @@ private enum class Start { TAP, MOVE, TWO_FINGERS, LONG_PRESS }
 suspend fun PointerInputScope.remoteGestures(
     mouse: MouseController,
     trackpad: () -> Boolean,
+    feel: () -> PointerFeel,
     view: Viewport,
     onHold: () -> Unit,
 ) {
@@ -37,7 +39,7 @@ suspend fun PointerInputScope.remoteGestures(
         fun goTo(p: Offset) = view.frame.toRemote(p).let { mouse.moveTo(it.x, it.y) }
         fun slide(d: Offset) = view.frame.let {
             // Slow slides are precise, fast ones cover ground.
-            val gain = it.scale * if (d.getDistance() < SLOW_SLIDE_PX) 0.7f else 1.6f
+            val gain = it.scale * feel().arrowGain * if (d.getDistance() < SLOW_SLIDE_PX) 0.7f else 1.6f
             mouse.moveBy(d.x * gain, d.y * gain, it.remoteWidth, it.remoteHeight)
         }
         suspend fun AwaitPointerEventScope.hold(first: Offset?) {
@@ -53,7 +55,7 @@ suspend fun PointerInputScope.remoteGestures(
             }
         }
         suspend fun AwaitPointerEventScope.twoFingers() {
-            val notch = NOTCH.toPx()
+            val notch = NOTCH.toPx() / feel().scrollGain
             var travel = 0f
             var spread = 0f
             var scrolling = false
@@ -83,7 +85,7 @@ suspend fun PointerInputScope.remoteGestures(
                     if (!scrolling && !pad) goTo(down.position) // scroll what is under the fingers
                     scrolling = true
                     travel -= notches * notch
-                    mouse.wheel(notches) // content follows the fingers
+                    mouse.wheel(if (feel().reversed) -notches else notches) // normally the page follows the fingers
                 }
             }
             val quick = last - down.uptimeMillis < viewConfiguration.longPressTimeoutMillis

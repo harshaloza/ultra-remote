@@ -92,6 +92,7 @@ import kotlinx.coroutines.flow.map
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.SettingsStore
 import net.ultraremote.app.domain.model.PictureQuality
+import net.ultraremote.app.input.PointerFeel
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
@@ -112,8 +113,8 @@ fun RemoteScreen(
     val connected = status.state == SessionState.CONNECTED
     var trackpad by rememberSaveable { mutableStateOf(true) }
     var keyboardOpen by remember { mutableStateOf(false) }
-    var shortcutsOpen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(keyboardOpen) { if (keyboardOpen) shortcutsOpen = false } // no room for both
+    var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
+    LaunchedEffect(keyboardOpen) { if (keyboardOpen) panel = null } // no room for both
 
     val context = LocalContext.current
     val settings = remember { SettingsStore(context) }
@@ -174,7 +175,8 @@ fun RemoteScreen(
     }
     val takeScreenshot = { vm.screenshot(placeForScreenshot::launch) }
     val record = { if (Build.VERSION.SDK_INT >= 29) vm.startRecording() else placeForRecording.launch(vm.recordingName()) }
-    val openShortcuts = { keyboardOpen = false; shortcutsOpen = true }
+    val open = { which: Panel -> keyboardOpen = false; panel = which }
+    var feel by remember { mutableStateOf(settings.pointerFeel) }
     val useFloating = { on: Boolean -> floating = on; settings.floatingButton = on }
     if (menuOpen && connected) SessionMenu(
         status, vm, recording.active, unread,
@@ -184,7 +186,8 @@ fun RemoteScreen(
         onFiles = openFiles,
         floating = floating,
         onFloating = useFloating,
-        onShortcuts = openShortcuts,
+        onShortcuts = { open(Panel.SHORTCUTS) },
+        onMouseSpeed = { open(Panel.MOUSE_SPEED) },
         onClose = { menuOpen = false },
     )
     val messages = remember { SnackbarHostState() }
@@ -233,16 +236,16 @@ fun RemoteScreen(
             (WindowInsets.ime.getBottom(this) - bars.getBottom(this)).coerceAtLeast(0) + KEY_ROW_SIZE.roundToPx()
         }
         val barSize = if (floating) 0.dp else TOOLBAR_SIZE
-        // Beside or below the picture, so that the PC can be watched while pressing them.
-        val shortcuts = shortcutsOpen && !keyboardOpen && connected && status.controlAllowed
+        // Beside or below the picture, so that the PC can be watched while using it.
+        val shown = panel.takeIf { !keyboardOpen && connected && status.controlAllowed }
         val room = if (landscape) {
-            Modifier.padding(end = barSize + if (shortcuts) SHORTCUTS_WIDTH else 0.dp)
+            Modifier.padding(end = barSize + if (shown != null) PANEL_WIDTH else 0.dp)
         } else {
-            Modifier.imePadding().padding(bottom = barSize + if (keyRow) KEY_ROW_SIZE else if (shortcuts) SHORTCUTS_HEIGHT else 0.dp)
+            Modifier.imePadding().padding(bottom = barSize + if (keyRow) KEY_ROW_SIZE else if (shown != null) PANEL_HEIGHT else 0.dp)
         }
         // One Box for the picture in both orientations, so rotating doesn't recreate the video surface.
         Box(Modifier.fillMaxSize().then(room), contentAlignment = Alignment.Center) {
-            RemotePicture(status, recording, partnerId, vm, trackpad, covered, atTop = !landscape, onLeave = end)
+            RemotePicture(status, recording, partnerId, vm, trackpad, feel, covered, atTop = !landscape, onLeave = end)
             SnackbarHost(messages, Modifier.align(Alignment.BottomCenter))
         }
         if (connected) KeyboardCapture(keyboardOpen, vm.keyboard)
@@ -269,11 +272,14 @@ fun RemoteScreen(
             ToolbarButton(Icons.Filled.Tune, "More", enabled = connected, unread = unread) { menuOpen = true }
             ToolbarButton(Icons.Filled.PowerSettingsNew, "End", onClick = endOrAsk)
         }
-        if (shortcuts) ShortcutPanel(
-            vm.keyboard::press, onClose = { shortcutsOpen = false },
-            if (landscape) Modifier.align(Alignment.CenterEnd).padding(end = barSize).width(SHORTCUTS_WIDTH).fillMaxHeight()
-            else Modifier.align(Alignment.BottomCenter).padding(bottom = barSize).fillMaxWidth().height(SHORTCUTS_HEIGHT),
-        )
+        val panelPlace =
+            if (landscape) Modifier.align(Alignment.CenterEnd).padding(end = barSize).width(PANEL_WIDTH).fillMaxHeight()
+            else Modifier.align(Alignment.BottomCenter).padding(bottom = barSize).fillMaxWidth().height(PANEL_HEIGHT)
+        when (shown) {
+            Panel.SHORTCUTS -> ShortcutPanel(vm.keyboard::press, onClose = { panel = null }, panelPlace)
+            Panel.MOUSE_SPEED -> PointerPanel(feel, { feel = it; settings.pointerFeel = it }, onClose = { panel = null }, panelPlace)
+            null -> Unit
+        }
         val bar = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
         if (landscape) {
             if (!floating) Column(
@@ -311,7 +317,8 @@ fun RemoteScreen(
                     children = listOf(
                         MenuItem("Trackpad", Icons.Filled.Mouse, on = trackpad) { trackpad = true },
                         MenuItem("Touch", Icons.Filled.TouchApp, on = !trackpad) { trackpad = false },
-                        MenuItem("Shortcuts", Icons.Filled.KeyboardCommandKey, on = shortcuts) { if (shortcuts) shortcutsOpen = false else openShortcuts() },
+                        MenuItem("Shortcuts", Icons.Filled.KeyboardCommandKey, on = shown == Panel.SHORTCUTS) { open(Panel.SHORTCUTS) },
+                        MenuItem("Speed", Icons.Filled.Speed, on = shown == Panel.MOUSE_SPEED) { open(Panel.MOUSE_SPEED) },
                     ),
                 ),
                 MenuItem("Keys", Icons.Filled.Keyboard, control, on = keyRow) { keyboardOpen = !keyboardOpen },
@@ -337,8 +344,8 @@ fun RemoteScreen(
             place,
             onPlace = { place = it; settings.floatingRight = it.right; settings.floatingDown = it.down },
             Modifier.imePadding().padding(
-                bottom = if (keyRow) KEY_ROW_SIZE else if (shortcuts && !landscape) SHORTCUTS_HEIGHT else 0.dp,
-                end = if (shortcuts && landscape) SHORTCUTS_WIDTH else 0.dp,
+                bottom = if (keyRow) KEY_ROW_SIZE else if (shown != null && !landscape) PANEL_HEIGHT else 0.dp,
+                end = if (shown != null && landscape) PANEL_WIDTH else 0.dp,
             ),
         )
     }
@@ -359,6 +366,7 @@ private fun RemotePicture(
     partnerId: String,
     vm: RemoteViewModel,
     trackpad: Boolean,
+    feel: PointerFeel,
     covered: Int,
     atTop: Boolean,
     onLeave: () -> Unit,
@@ -376,6 +384,7 @@ private fun RemotePicture(
                 covered.toFloat(), status.remoteWidth, status.remoteHeight, atTop,
             )
             val pad by rememberUpdatedState(trackpad)
+            val newestFeel by rememberUpdatedState(feel)
             // The view follows the pointer on the trackpad, and while the phone keyboard hides part of it.
             LaunchedEffect(pointer, covered, trackpad) {
                 if (trackpad || covered > 0) pointer?.let { view.reveal(it.x, it.y) }
@@ -399,7 +408,7 @@ private fun RemotePicture(
                 },
             )
             val touch = if (!status.controlAllowed) Modifier else Modifier.pointerInput(vm) {
-                remoteGestures(vm.mouse, { pad }, view) {
+                remoteGestures(vm.mouse, { pad }, { newestFeel }, view) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
             }
@@ -527,8 +536,12 @@ fun RecordingTimer(since: Long?, onStop: () -> Unit) {
 
 private val TOOLBAR_SIZE = 80.dp
 private val KEY_ROW_SIZE = 48.dp
-private val SHORTCUTS_HEIGHT = 300.dp
-private val SHORTCUTS_WIDTH = 248.dp
+private val PANEL_HEIGHT = 300.dp
+private val PANEL_WIDTH = 248.dp
+
+/** What can be open next to the picture. */
+private enum class Panel { SHORTCUTS, MOUSE_SPEED }
+
 private val NOTICE_ROOM = 120.dp
 /** More don't fit in the ring; the menu under More has them all. */
 private const val MAX_SCREENS = 3
