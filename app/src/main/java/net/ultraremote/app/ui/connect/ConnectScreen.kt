@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
@@ -29,6 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -42,6 +45,7 @@ import net.ultraremote.app.R
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.matching
 import net.ultraremote.app.domain.model.RecentConnection
+import net.ultraremote.app.wake.WakeAddress
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,6 +76,14 @@ fun ConnectScreen(
         onPauseOrDispose { }
     }
 
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm) {
+        vm.notices.collect {
+            snackbar.currentSnackbarData?.dismiss()
+            launch { snackbar.showSnackbar(it, duration = SnackbarDuration.Long) }
+        }
+    }
+
     fun connect() {
         if (!vm.canConnect) return
         vm.remember(partnerId)
@@ -80,7 +92,7 @@ fun ConnectScreen(
         onConnect(partnerId)
     }
 
-    Scaffold { padding ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
@@ -138,6 +150,9 @@ fun ConnectScreen(
                     onFavourite = { vm.setFavourite(pc.partnerId, !pc.favourite) },
                     onRename = { vm.rename(pc.partnerId, it) },
                     onRemove = { vm.forget(pc.partnerId) },
+                    onWake = { vm.wake(pc) },
+                    onWakeAddress = { vm.setWakeAddress(pc.partnerId, it) },
+                    findWakeAddress = { vm.findWakeAddress(pc.partnerId) },
                 )
             }
         }
@@ -245,9 +260,13 @@ private fun PcRow(
     onFavourite: () -> Unit,
     onRename: (String) -> Unit,
     onRemove: () -> Unit,
+    onWake: () -> Unit,
+    onWakeAddress: (String) -> Unit,
+    findWakeAddress: suspend () -> String?,
 ) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var settingWake by rememberSaveable { mutableStateOf(false) }
     val id = groupedId(pc.partnerId)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -283,12 +302,19 @@ private fun PcRow(
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Options for $name") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (pc.wakeAddress.isBlank()) {
+                        DropdownMenuItem(text = { Text("Set up waking") }, onClick = { menu = false; settingWake = true })
+                    } else {
+                        DropdownMenuItem(text = { Text("Wake up") }, onClick = { menu = false; onWake() })
+                        DropdownMenuItem(text = { Text("Change wake address") }, onClick = { menu = false; settingWake = true })
+                    }
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true })
                     DropdownMenuItem(text = { Text("Remove from list") }, onClick = { menu = false; onRemove() })
                 }
             }
         }
     }
+    if (settingWake) WakeDialog(pc.wakeAddress, findWakeAddress, onSave = { settingWake = false; onWakeAddress(it) }) { settingWake = false }
     if (renaming) {
         var name by remember { mutableStateOf(pc.alias) }
         AlertDialog(
@@ -299,6 +325,52 @@ private fun PcRow(
             dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+private fun WakeDialog(saved: String, find: suspend () -> String?, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf(saved) }
+    var looking by remember { mutableStateOf(saved.isBlank()) }
+    val address = WakeAddress.parse(text)
+    LaunchedEffect(Unit) {
+        if (looking) {
+            val found = find()
+            if (text.isBlank() && found != null) text = found // what the user typed meanwhile stays
+            looking = false
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Wake this PC") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("The PC has to be plugged in to power, connected to the router by cable, and this phone on the same network.")
+                Spacer(Modifier.height(16.dp))
+                OutlinedTextField(
+                    text, { text = it },
+                    label = { Text("Physical address (MAC)") },
+                    placeholder = { Text("00:00:00:00:00:00") },
+                    supportingText = {
+                        Text(
+                            if (looking) "Asking the PC for it…"
+                            else if (text.isNotBlank() && address == null) "12 characters, 0 to 9 and A to F"
+                            else "On the PC: Settings, Network & internet, Ethernet"
+                        )
+                    },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii,
+                    ),
+                )
+            }
+        },
+        confirmButton = {
+            // Saving an empty field turns waking off again.
+            TextButton(onClick = { onSave(address.orEmpty()) }, enabled = address != null || (text.isBlank() && saved.isNotBlank())) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 /** 246813579 as "246 813 579", the way RustDesk shows it on the PC. */

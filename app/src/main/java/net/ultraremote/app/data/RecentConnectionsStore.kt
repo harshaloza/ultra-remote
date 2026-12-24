@@ -5,7 +5,8 @@ import net.ultraremote.app.domain.model.RecentConnection
 
 /**
  * Minimal persistence for recent connections, backed by SharedPreferences.
- * No credentials are ever stored here — only the Partner ID, its name, and whether it is a favourite.
+ * No credentials are ever stored here — only the Partner ID, its name, whether it is a
+ * favourite, and the network address that wakes it.
  */
 class RecentConnectionsStore(context: Context) {
 
@@ -22,6 +23,7 @@ class RecentConnectionsStore(context: Context) {
                 alias = parts.getOrElse(1) { "" },
                 lastConnectedEpochMs = parts.getOrElse(2) { "0" }.toLongOrNull() ?: 0L,
                 favourite = parts.getOrNull(3) == "1", // missing in lists saved by older versions
+                wakeAddress = parts.getOrElse(4) { "" },
             )
         }.inOrder()
     }
@@ -41,6 +43,10 @@ class RecentConnectionsStore(context: Context) {
     fun setFavourite(partnerId: String, on: Boolean) =
         save(load().map { if (it.partnerId == partnerId) it.copy(favourite = on) else it })
 
+    /** [address] is one that WakeAddress accepted, or blank to forget it. */
+    fun setWakeAddress(partnerId: String, address: String) =
+        save(load().map { if (it.partnerId == partnerId) it.copy(wakeAddress = address) else it })
+
     /** Names come from the user or the PC; these characters separate the stored fields. */
     private fun clean(name: String) = name.filterNot { it.isISOControl() }.take(60)
 
@@ -48,7 +54,7 @@ class RecentConnectionsStore(context: Context) {
 
     private fun save(list: List<RecentConnection>) {
         val raw = list.joinToString("\n") {
-            "${it.partnerId}\u0001${it.alias}\u0001${it.lastConnectedEpochMs}\u0001${if (it.favourite) 1 else 0}"
+            "${it.partnerId}\u0001${it.alias}\u0001${it.lastConnectedEpochMs}\u0001${if (it.favourite) 1 else 0}\u0001${it.wakeAddress}"
         }
         prefs.edit().putString(KEY, raw).apply()
     }

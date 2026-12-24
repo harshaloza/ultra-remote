@@ -322,3 +322,15 @@ Not checked live: the notification in another app, a dropped connection.
 Checked: tests of order, limit, search and an old list; previews, also with only the room a phone keyboard leaves.
 
 On the phone (Galaxy A55, 2026-12-24): a star set on a PC saved by the older version stayed after closing and reopening the app, and is in the saved list. Not tried on the phone: order and search, which need two PCs.
+
+## 2m. Wake the PC
+
+- In a PC's menu: "Set up waking" asks for the hardware (MAC) address of its network port, then "Wake up" sends the wake signal (`wake/WakeOnLan.kt`): UDP port 9, three times, to the whole network.
+- It is sent on the Wi-Fi or cable network itself, never into a VPN such as Tailscale. So it only works while the phone is in the PC's own network; from elsewhere another device there would have to send it.
+- The app asks the PC for the address with RustDesk's own discovery question (UDP 21119). Only an *installed* Windows program answers; for the portable one the address is typed in.
+- Nothing confirms that a PC woke up, so the app only says that the signal was sent.
+- Saved as a fifth field in the list of PCs.
+
+The test laptop (Lenovo 82K1) can't be woken through its USB Wi-Fi adapter. Its cable port (Realtek) has waking switched on in Windows.
+
+Checked: tests of the address, the signal, the network's broadcast address and the discovery answer; previews. Not checked live: waking a PC, the address lookup.
