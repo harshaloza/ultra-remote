@@ -399,4 +399,4 @@ Checked: tests of the locking with an ordinary key, and previews of the screens 
 - The Windows key can now be held with another key (`ControlKey.Meta` as a modifier). RustDesk presses the held keys only for the key down and releases them right after, so the Start menu does not open.
 - Win+L is left out, because Windows ignores it from programs; Lock the PC does that.
 
-Checked: a test that every button sends exactly the keys written on it, and previews. Not checked live yet.
+Checked: a test that every button sends exactly the keys written on it, and previews. The user reports that they work on the PC (2026-12-24); which ones were pressed is not recorded.
