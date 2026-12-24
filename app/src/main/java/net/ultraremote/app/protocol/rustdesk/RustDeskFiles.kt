@@ -126,6 +126,11 @@ class RustDeskFiles(
         scope.cancel()
     }
 
+    /** The session lost its connection, so this one is most likely dead too. Copies can go on once it is back. */
+    fun connectionLost() {
+        link?.let(::drop)
+    }
+
     /** Ends [l]; a transfer that is using it notices and fails. */
     private fun drop(l: FileLink) {
         val unexpected = synchronized(lock) {

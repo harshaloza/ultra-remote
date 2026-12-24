@@ -7,6 +7,9 @@ import net.ultraremote.app.proto.IdPk
 import net.ultraremote.app.transport.P2pTransport
 import net.ultraremote.app.transport.Transport
 
+/** Someone else may be answering for the PC; trying again would be no better. */
+class UntrustedPc(message: String) : Exception(message)
+
 /** Finds a PC through the ID server and opens a channel to it: directly on the same network, else by relay. */
 class PeerConnector(private val rendezvousHost: String, private val key: String) {
 
@@ -42,7 +45,7 @@ class PeerConnector(private val rendezvousHost: String, private val key: String)
         val opened = RustDeskSecureChannel().openServerSigned(signedPk, Base64.decode(key, Base64.DEFAULT))
         RustDeskProtocolEngine.peerKeyFrom(IdPk.parseFrom(opened), peerId)
     } catch (e: Exception) {
-        error("Can't verify this PC: ${e.message}")
+        throw UntrustedPc("Can't verify this PC: ${e.message}")
     }
 
     /** On the same network try the PC directly, which is faster; a firewall may block that. */

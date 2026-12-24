@@ -43,8 +43,7 @@ open class TcpTransport : Transport {
         throw failure!!
     }
 
-    /** Reads that wait longer than this throw SocketTimeoutException; 0 waits forever. */
-    fun setReadTimeout(ms: Int) {
+    override fun setReadTimeout(ms: Int) {
         socket?.soTimeout = ms
     }
 

@@ -22,6 +22,7 @@ enum class SessionState {
     AUTHENTICATING,     // sending credentials to the peer
     CODE_NEEDED,        // the password was right; the PC also wants its two-factor code
     CONNECTED,
+    RECONNECTING,       // a running session lost its connection and is being brought back
     DISCONNECTED,
     FAILED,
 }

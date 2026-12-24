@@ -49,7 +49,7 @@ class RustDeskSession(
     private val options: SessionOptions = SessionOptions(),
     /** Ties the connection for files to this session, so that the host accepts the password again. */
     private val sessionId: Long = Random.nextLong(),
-    private val channel: RustDeskSecureChannel = RustDeskSecureChannel(),
+    private val channel: SecureChannel = RustDeskSecureChannel(),
 ) {
     sealed interface Event {
         data class Secured(val note: String) : Event
@@ -77,6 +77,9 @@ class RustDeskSession(
         class Said(val text: String) : Event
         data class VideoFrame(val data: ByteArray, val key: Boolean, val ptsMs: Long, val codec: Codec) : Event
         data class Rejected(val reason: String) : Event
+        /** The PC, or someone at it, ended the session. */
+        data class EndedByPc(val reason: String) : Event
+        /** The connection broke. */
         data class Error(val reason: String) : Event
     }
 
@@ -138,6 +141,10 @@ class RustDeskSession(
                                 PermissionInfo.Permission.Clipboard -> clipboardAllowed = p.enabled
                                 else -> {}
                             }
+                        }
+                        Misc.UnionCase.CLOSE_REASON -> {
+                            onEvent(Event.EndedByPc(msg.misc.closeReason))
+                            return
                         }
                         Misc.UnionCase.CHAT_MESSAGE -> onEvent(Event.Said(msg.misc.chatMessage.text))
                         Misc.UnionCase.AUDIO_FORMAT ->

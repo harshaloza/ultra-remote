@@ -6,7 +6,7 @@ import net.ultraremote.app.proto.PublicKey
 import net.ultraremote.app.transport.Transport
 
 /** Checks that the PC owns [peerSignPk] and sets up [channel]'s encryption. Throws when that fails. */
-internal fun openSecurely(transport: Transport, peerSignPk: ByteArray, channel: RustDeskSecureChannel) {
+internal fun openSecurely(transport: Transport, peerSignPk: ByteArray, channel: SecureChannel) {
     // 1. The PC introduces itself (plaintext).
     val first = checkNotNull(transport.receiveFrame()?.let { runCatching { Message.parseFrom(it) }.getOrNull() }) {
         "Peer closed before handshake"

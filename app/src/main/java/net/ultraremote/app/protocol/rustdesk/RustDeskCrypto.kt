@@ -26,6 +26,13 @@ object RustDeskAuth {
         MessageDigest.getInstance("SHA-256").digest(input)
 }
 
+/** Agrees on a key with the PC, then encrypts and decrypts everything after that. */
+interface SecureChannel {
+    fun establishAsInitiator(signedId: ByteArray, peerSignPk: ByteArray): RustDeskSecureChannel.PublicKeyMaterial
+    fun encrypt(plain: ByteArray): ByteArray
+    fun decrypt(cipher: ByteArray): ByteArray
+}
+
 /**
  * The NaCl secure channel used after the TCP/relay socket is up, modelled on RustDesk's classic
  * (kx_version 0) handshake:
@@ -46,7 +53,7 @@ object RustDeskAuth {
  */
 class RustDeskSecureChannel(
     private val sodium: LazySodiumAndroid = LazySodiumAndroid(SodiumAndroid()),
-) {
+) : SecureChannel {
     private var sharedKey: ByteArray? = null
     // RustDesk (tcp.rs Encrypt): per-direction u64 seqnum, incremented BEFORE each op (first = 1);
     // the 24-byte secretbox nonce is seqnum as little-endian u64 in bytes 0..8, the rest zero.
@@ -84,7 +91,7 @@ class RustDeskSecureChannel(
      * @param signedId raw bytes of `SignedId.id` (the signed box public key).
      * @param peerSignPk the peer's Ed25519 public key from the rendezvous `pk` field (32 bytes).
      */
-    fun establishAsInitiator(signedId: ByteArray, peerSignPk: ByteArray): PublicKeyMaterial {
+    override fun establishAsInitiator(signedId: ByteArray, peerSignPk: ByteArray): PublicKeyMaterial {
         require(peerSignPk.size == Sign.PUBLICKEYBYTES) { "peer sign pk must be 32 bytes" }
 
         // 1. Open the signature, then parse the payload as an IdPk protobuf and read its box pk
@@ -117,7 +124,7 @@ class RustDeskSecureChannel(
         return PublicKeyMaterial(asymmetricValue = ourBoxPk, symmetricValue = sealed)
     }
 
-    fun encrypt(plain: ByteArray): ByteArray {
+    override fun encrypt(plain: ByteArray): ByteArray {
         val key = sharedKey ?: error("secure channel not established")
         sendSeq += 1
         val out = ByteArray(plain.size + SecretBox.MACBYTES)
@@ -128,7 +135,7 @@ class RustDeskSecureChannel(
         return out
     }
 
-    fun decrypt(cipher: ByteArray): ByteArray {
+    override fun decrypt(cipher: ByteArray): ByteArray {
         val key = sharedKey ?: error("secure channel not established")
         recvSeq += 1
         val out = ByteArray(cipher.size - SecretBox.MACBYTES)

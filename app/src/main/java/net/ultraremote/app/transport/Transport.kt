@@ -17,6 +17,9 @@ interface Transport : Closeable {
 
     /** Block until the next full message body is available, or return null on clean EOF. */
     fun receiveFrame(): ByteArray?
+
+    /** Reads that wait longer than this throw SocketTimeoutException; 0 waits forever. */
+    fun setReadTimeout(ms: Int)
 }
 
 /**

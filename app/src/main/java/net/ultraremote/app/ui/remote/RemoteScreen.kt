@@ -141,6 +141,7 @@ fun RemoteScreen(
             when (it) {
                 SessionState.CONNECTED -> SessionService.start(context)
                 SessionState.CODE_NEEDED -> SessionService.start(context, waitingForCode = true)
+                SessionState.RECONNECTING -> Unit // Android may refuse to start it again from the background
                 else -> SessionService.stop(context)
             }
         }
@@ -372,7 +373,9 @@ private fun RemotePicture(
     onLeave: () -> Unit,
 ) {
     val failed = status.state == SessionState.FAILED || status.state == SessionState.DISCONNECTED
-    if (status.state == SessionState.CONNECTED && status.remoteWidth > 0 && status.remoteHeight > 0) {
+    val lost = status.state == SessionState.RECONNECTING
+    // The last picture stays while the connection is being brought back.
+    if ((status.state == SessionState.CONNECTED || lost) && status.remoteWidth > 0 && status.remoteHeight > 0) {
         val pointer by vm.mouse.position.collectAsStateWithLifecycle()
         val files by vm.files.state.collectAsStateWithLifecycle()
         val haptics = LocalHapticFeedback.current
@@ -407,17 +410,19 @@ private fun RemotePicture(
                     }
                 },
             )
-            val touch = if (!status.controlAllowed) Modifier else Modifier.pointerInput(vm) {
+            val touch = if (!status.controlAllowed || lost) Modifier else Modifier.pointerInput(vm) {
                 remoteGestures(vm.mouse, { pad }, { newestFeel }, view) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
             }
+            if (lost && status.videoShown) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)))
             Canvas(Modifier.fillMaxSize().then(touch)) {
                 val p = pointer ?: return@Canvas
-                if (!status.videoShown) return@Canvas
+                if (!status.videoShown || lost) return@Canvas
                 pointerArrow(view.frame.toPhone(p.x, p.y))
             }
             val notice = when {
+                lost -> null
                 !status.controlAllowed -> "View only: the PC doesn't allow control"
                 status.adminQuestionOpen ->
                     "Windows is asking for permission on the PC. Someone has to answer it there."
@@ -447,7 +452,7 @@ private fun RemotePicture(
                 if (recording.active) RecordingTimer(recording.since, onStop = vm::stopRecording)
             }
         }
-        if (status.videoShown) return
+        if (status.videoShown && !lost) return
     }
     if (status.state == SessionState.CODE_NEEDED) {
         CodeForm(status.message.ifBlank { null }, status.checkingCode, vm::sendCode)
@@ -466,6 +471,7 @@ private fun RemotePicture(
         Text(
             when {
                 failed -> "Not connected"
+                lost -> "Reconnecting"
                 status.state == SessionState.CONNECTED -> "Waiting for the picture"
                 else -> "Connecting to ${groupedId(partnerId)}"
             },

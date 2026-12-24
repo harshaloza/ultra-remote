@@ -407,3 +407,13 @@ Checked: a test that every button sends exactly the keys written on it, and prev
 - Input > Speed in the floating menu, or More > Mouse speed, opens them in a panel beside the picture, so a change can be tried at once. They are in Settings too, and are remembered.
 
 Checked: the real gesture code with simulated fingers at several speeds and both directions, and previews. The user reports that the settings work on the phone (2026-12-24).
+
+## 2u. Reconnecting
+
+- A running session that loses its connection is brought back by itself (`Comeback.kt`, loop in `RustDeskProtocolEngine.connectTo`): quick tries first, then every 5 seconds, for 2 minutes. The last picture stays on screen, darkened.
+- The PC sends something every second, so 10 seconds of silence counts as lost. Before, a dead direct connection could go unnoticed.
+- The PC remembers a session for 30 seconds (`SESSION_TIMEOUT` in RustDesk's `connection.rs`), found by phone ID, name and session number. Within that time the old one-time password and two-factor code still count. Later only a permanent password works, and the app says so after one try. That refusal never removes a saved password.
+- Quality, sound and the chosen screen are put back. Clicks and keys from the moment of the loss are thrown away. A recording stops and is saved; copies stop and can be continued.
+- No new tries when the PC ended the session, after "Restart the PC", when the PC can't be verified, or when the first login never worked.
+
+Checked: the whole engine against a simulated PC over real sockets (without encryption, which has no library for tests), and previews. Not checked live yet.

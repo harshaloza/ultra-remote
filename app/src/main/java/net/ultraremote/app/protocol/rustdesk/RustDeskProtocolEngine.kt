@@ -2,6 +2,7 @@ package net.ultraremote.app.protocol.rustdesk
 
 import android.graphics.Bitmap
 import android.os.SystemClock
+import android.util.Log
 import android.view.Surface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -23,6 +24,7 @@ import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
+import net.ultraremote.app.domain.model.TransportKind
 import net.ultraremote.app.files.RemoteFiles
 import net.ultraremote.app.files.SaveTarget
 import net.ultraremote.app.input.InputEvent
@@ -49,9 +51,11 @@ class RustDeskProtocolEngine(
     serverKey: String = "",
     /** Checked at login: is the phone on mobile data (or another metered network)? */
     private val onMeteredNetwork: () -> Boolean = { false },
+    private val newChannel: () -> SecureChannel = { RustDeskSecureChannel() },
+    private val openPeer: (peerId: String, stage: (SessionState, TransportKind, String) -> Unit) -> PeerConnector.Opened =
+        PeerConnector(rendezvousHost, effectiveKey(rendezvousHost, serverKey)).let { { id, stage -> it.open(id, stage) } },
+    clock: () -> Long = SystemClock::elapsedRealtime,
 ) : ProtocolEngine {
-
-    private val connector = PeerConnector(rendezvousHost, effectiveKey(rendezvousHost, serverKey))
 
     private val _status = MutableStateFlow(SessionStatus())
     override val status: StateFlow<SessionStatus> = _status.asStateFlow()
@@ -117,12 +121,22 @@ class RustDeskProtocolEngine(
         io.launch { session?.showDisplay(index) }
     }
 
+    /** What the user chose in this session; null leaves it to the network. */
+    @Volatile private var chosenQuality: PictureQuality? = null
+
     override fun setQuality(quality: PictureQuality) {
+        chosenQuality = quality
         _status.update { it.copy(quality = quality) }
         io.launch { session?.setQuality(_status.value.quality) }
     }
 
+    @Volatile private var restartedAt: Long? = null
+
+    /** It takes a while and changes the one-time password, so coming back is up to the user. */
+    private fun pcRestarts() = restartedAt.let { it != null && now() - it < RESTART_MS }
+
     override fun restartPc() {
+        restartedAt = now()
         io.launch { session?.restartPc() }
     }
 
@@ -199,19 +213,78 @@ class RustDeskProtocolEngine(
         connectTo(credentials.copy(partnerId = credentials.partnerId.filterNot(Char::isWhitespace)))
     }
 
-    private fun connectTo(credentials: Credentials) {
+    private val now = clock
+    private val comeback = Comeback(clock)
+    /** The screen to go back to after the connection was lost. */
+    private var screenBefore: Int? = null
+
+    private suspend fun connectTo(credentials: Credentials) {
         if (credentials.partnerId.isBlank()) {
             _status.value = SessionStatus(SessionState.FAILED, message = "Enter the PC's ID")
             return
         }
 
-        val opened = try {
-            connector.open(credentials.partnerId) { state, kind, message -> _status.value = SessionStatus(state, kind, message) }
+        var opened = try {
+            openPeer(credentials.partnerId) { state, kind, message -> _status.value = SessionStatus(state, kind, message) }
         } catch (e: Exception) {
             _status.value = SessionStatus(SessionState.FAILED, message = e.message ?: e.toString())
             return
         }
-        if (adopt(opened.transport)) runSession(opened, credentials)
+        login = credentials
+        while (adopt(opened.transport)) {
+            runSession(opened, credentials)
+            opened = (if (comeback.underWay && _status.value.state == SessionState.RECONNECTING) comeBack(credentials) else null) ?: break
+        }
+        recorder.stop()
+        files.close()
+        login = null
+    }
+
+    /** Tries to reach the PC again for a while. Gives null when that failed, or the user ended the session. */
+    private suspend fun comeBack(credentials: Credentials): PeerConnector.Opened? {
+        var problem = ""
+        while (true) {
+            delay(comeback.nextPause() ?: break)
+            if (closed) return null
+            try {
+                return openPeer(credentials.partnerId) { _, _, _ -> }
+            } catch (e: UntrustedPc) {
+                problem = e.message.orEmpty()
+                break
+            } catch (e: Exception) {
+                problem = e.message ?: e.toString()
+                Log.i(TAG, "not back yet: $problem")
+            }
+        }
+        finish("The connection was lost and couldn't be restored. $problem".trim())
+        return null
+    }
+
+    private fun finish(message: String, wrongPassword: Boolean = false) {
+        if (!closed) _status.value = SessionStatus(SessionState.FAILED, message = message, wrongPassword = wrongPassword)
+    }
+
+    /** The connection broke. Keeps the last picture on screen while a running session is brought back. */
+    private fun connectionLost(reason: String) {
+        val was = _status.value
+        if (comeback.running && pcRestarts()) return finish("The PC is restarting. Connect again in a minute or two.")
+        val again = comeback.running || (comeback.underWay && was.state != SessionState.CODE_NEEDED)
+        if (!again) return finish(reason)
+        if (comeback.running) {
+            screenBefore = was.currentDisplay.takeIf { was.displays.size > 1 }
+            if (recorder.active) recorder.stop("the connection was lost")
+            fileCopier.connectionLost()
+        }
+        comeback.lost()
+        _status.value = was.copy(state = SessionState.RECONNECTING, message = "The connection was lost. Connecting again…")
+    }
+
+    /** Puts things back the way they were before the connection was lost. */
+    private fun restore(s: RustDeskSession) {
+        chosenQuality?.let(s::setQuality)
+        screenBefore?.let(s::showDisplay)
+        video.restart()
+        updateAway()
     }
 
     override fun sendCode(code: String) {
@@ -229,11 +302,12 @@ class RustDeskProtocolEngine(
     }
 
     private fun runSession(peer: PeerConnector.Opened, credentials: Credentials) {
-        login = credentials
         val kind = peer.kind
-        _status.value = SessionStatus(SessionState.AUTHENTICATING, kind, "Signing in…")
+        val returning = comeback.underWay
+        if (returning) peer.transport.setReadTimeout(Comeback.SILENCE_MS)
+        else _status.value = SessionStatus(SessionState.AUTHENTICATING, kind, "Signing in…")
         val slow = onMeteredNetwork()
-        android.util.Log.i("UltraRemoteSession", "metered network: $slow")
+        Log.i(TAG, "metered network: $slow")
         val s = RustDeskSession(
             transport = peer.transport,
             peerSignPk = peer.peerSignPk,
@@ -243,25 +317,32 @@ class RustDeskProtocolEngine(
             slowNetwork = slow,
             options = options,
             sessionId = sessionId,
+            channel = newChannel(),
         )
         val player = SoundPlayer(slow)
         sound = player
         if (closed) player.release()
+        // Clicks and keys meant for the moment the connection broke must not arrive now.
+        while (input.tryReceive().isSuccess) Unit
         session = s
         s.run(credentials.password.toByteArray(Charsets.UTF_8)) { ev ->
-            if (ev !is RustDeskSession.Event.VideoFrame && ev !is RustDeskSession.Event.Pointer && ev !is RustDeskSession.Event.Sound) android.util.Log.i("UltraRemoteSession", "event: $ev")
+            if (ev !is RustDeskSession.Event.VideoFrame && ev !is RustDeskSession.Event.Pointer && ev !is RustDeskSession.Event.Sound) Log.i(TAG, "event: $ev")
             if (!closed) when (ev) {
                 is RustDeskSession.Event.Secured ->
-                    _status.value = _status.value.copy(message = ev.note)
+                    if (!returning) _status.value = _status.value.copy(message = ev.note)
                 is RustDeskSession.Event.CodeNeeded ->
                     _status.value = SessionStatus(SessionState.CODE_NEEDED, kind, ev.problem.orEmpty())
-                is RustDeskSession.Event.LoggedIn ->
+                is RustDeskSession.Event.LoggedIn -> {
+                    comeback.signedIn()
+                    peer.transport.setReadTimeout(Comeback.SILENCE_MS)
                     _status.value = SessionStatus(
                         SessionState.CONNECTED, kind,
                         message = ev.host, remoteWidth = ev.width, remoteHeight = ev.height,
                         hostName = ev.host, signInScreenReachable = ev.signInScreenReachable,
-                        quality = if (slow) PictureQuality.FAST else PictureQuality.BALANCED,
+                        quality = chosenQuality ?: if (slow) PictureQuality.FAST else PictureQuality.BALANCED,
                     )
+                    if (returning) restore(s)
+                }
                 is RustDeskSession.Event.VideoFrame ->
                     if (ev.codec == RustDeskSession.Codec.VP9) {
                         recorder.picture(ev.data, ev.key)
@@ -299,18 +380,17 @@ class RustDeskProtocolEngine(
                 is RustDeskSession.Event.Said -> conversation.add(fromPc = true, ev.text)
                 is RustDeskSession.Event.Copied -> copied.trySend(ev.text)
                 is RustDeskSession.Event.Rejected ->
-                    _status.value = SessionStatus(
-                        SessionState.FAILED, message = "The PC refused the connection: ${ev.reason}",
-                        wrongPassword = ev.reason == "Wrong Password", // LOGIN_MSG_PASSWORD_WRONG in src/client.rs
-                    )
-                is RustDeskSession.Event.Error ->
-                    _status.value = SessionStatus(SessionState.FAILED, message = ev.reason)
+                    // LOGIN_MSG_PASSWORD_WRONG in src/client.rs
+                    if (ev.reason != "Wrong Password") finish("The PC refused the connection: ${ev.reason}")
+                    else if (returning) finish("The connection was lost for too long. Go back and connect with the password the PC shows now.")
+                    else finish("The PC refused the connection: ${ev.reason}", wrongPassword = true)
+                is RustDeskSession.Event.EndedByPc ->
+                    // "Closed manually by the peer" in src/server/connection.rs
+                    finish(if (ev.reason.startsWith("Closed manually")) "The session was ended at the PC." else "The PC ended the session: ${ev.reason}")
+                is RustDeskSession.Event.Error -> connectionLost(ev.reason)
             }
         }
         player.release()
-        recorder.stop()
-        files.close()
-        login = null
     }
 
     private val myName = android.os.Build.MODEL ?: "Ultra Remote"
@@ -318,13 +398,14 @@ class RustDeskProtocolEngine(
     /** Kept in memory while the session runs, because the connection for files has to log in too. */
     @Volatile private var login: Credentials? = null
 
-    override val files: RemoteFiles = RustDeskFiles(::openFileLink) {
+    private val fileCopier = RustDeskFiles(::openFileLink) {
         shelves.getOrPut(login?.partnerId.orEmpty()) { RustDeskFiles.Shelf() }
     }
+    override val files: RemoteFiles = fileCopier
 
     private fun openFileLink(): FileLink {
         val c = checkNotNull(login) { "the session has ended" }
-        val peer = connector.open(c.partnerId)
+        val peer = openPeer(c.partnerId) { _, _, _ -> }
         return SecureFileLink.open(peer.transport, peer.peerSignPk, c.password.toByteArray(Charsets.UTF_8)) { hashed ->
             RustDeskSession.buildFileLogin(c.partnerId, hashed, MY_ID, myName, sessionId)
         }
@@ -351,6 +432,8 @@ class RustDeskProtocolEngine(
     companion object {
         /** Interrupted copies by PC, kept while the app runs. */
         private val shelves = ConcurrentHashMap<String, RustDeskFiles.Shelf>()
+        private const val TAG = "UltraRemoteSession"
+        private const val RESTART_MS = 180_000L
         private const val WHOLE_PICTURE_MS = 2_000L
         private const val MY_ID = "ultra-remote-android"
         const val DEFAULT_RENDEZVOUS = "rs-ny.rustdesk.com"
