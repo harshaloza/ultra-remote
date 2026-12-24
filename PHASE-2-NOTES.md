@@ -381,4 +381,4 @@ Checked: tests and previews. On the phone (Galaxy A55, 2026-12-24) the user repo
 - The mouse pointer in a session is the arrow of our logo (`PointerArrow.kt`): green, with a dark edge and a thin light one, so it shows on every background. It is only drawn on the phone; the pointer on the PC, and in screenshots and recordings, is not changed.
 - The floating button is the default, and the first choice under More > Buttons. Someone who chose the bar keeps it.
 
-Checked: tests, and previews of the arrow on six backgrounds with its tip marked. Not checked live yet.
+Checked: tests, and previews of the arrow on six backgrounds with its tip marked. The user confirmed the arrow (2026-12-24).
