@@ -32,16 +32,12 @@ const PULSE: Duration = Duration::from_millis(2000);
 const FADE: Duration = Duration::from_millis(300);
 const FADE_STEPS: u32 = 5;
 const DIM: u8 = 80;
-/// How often to see who moved the pointer last.
-const POINTER_CHECK: Duration = Duration::from_millis(100);
-/// A move this long after the other side's last one was made at this PC.
-const OWN_MOVE: Duration = Duration::from_millis(500);
 /// How often to see whether the screens changed.
 const SCREEN_CHECK: Duration = Duration::from_millis(1000);
 
 mod win32 {
     #[repr(C)]
-    #[derive(Default, Clone, Copy, PartialEq)]
+    #[derive(Default)]
     pub struct Point {
         pub x: i32,
         pub y: i32,
@@ -82,7 +78,6 @@ mod win32 {
         pub fn GetWindowLongPtrW(hwnd: isize, index: i32) -> isize;
         pub fn SetWindowLongPtrW(hwnd: isize, index: i32, value: isize) -> isize;
         pub fn ShowWindow(hwnd: isize, how: i32) -> i32;
-        pub fn GetCursorPos(point: *mut Point) -> i32;
         /// Shows a picture with its own opacity in a layered window.
         pub fn UpdateLayeredWindow(
             hwnd: isize, screen: isize, place: *const Point, size: *const Size, picture: isize, from: *const Point,
@@ -126,7 +121,7 @@ pub fn restore_pointer() {
     }
 }
 
-/// Windows' pointer, blue while the other side moves it.
+/// Windows' pointer, blue during the whole connection, whoever moves it.
 #[derive(Default)]
 struct Pointer {
     blue: bool,
@@ -448,9 +443,6 @@ pub(super) fn create_event_loop() -> ResultType<()> {
     let mut shown_at = Instant::now();
     let mut brightness = 0;
     let mut pointer = Pointer::default();
-    let mut place_before = win32::Point::default();
-    // When the other side moved last.
-    let mut moved = Instant::now();
     let mut last_screen_check = Instant::now();
 
     event_loop.run(move |event, _, control_flow| match event {
@@ -460,7 +452,6 @@ pub(super) fn create_event_loop() -> ResultType<()> {
         },
         Event::UserEvent((_, evt)) => match evt {
             CustomEvent::Cursor(cursor) => {
-                moved = Instant::now();
                 if arrows_shown {
                     let (x, y) = (cursor.x - layout.x as f32, cursor.y - layout.y as f32);
                     pointer.set(true, layout.scale_at(x, y));
@@ -472,7 +463,6 @@ pub(super) fn create_event_loop() -> ResultType<()> {
                 border_shown = border;
                 if arrows != arrows_shown {
                     arrows_shown = arrows;
-                    moved = Instant::now();
                     pointer.set(arrows, layout.screens.first().map_or(1.0, |s| s.scale));
                 }
             }
@@ -497,15 +487,6 @@ pub(super) fn create_event_loop() -> ResultType<()> {
                 }
             }
 
-            // Someone at the PC who moves the mouse gets the usual pointer back.
-            let mut at = win32::Point::default();
-            if unsafe { win32::GetCursorPos(&mut at) } != 0 && at != place_before {
-                place_before = at;
-                if moved.elapsed() > OWN_MOVE {
-                    pointer.set(false, 1.0);
-                }
-            }
-
             // Without a border the window goes away, so that it can't slow down a game or a film.
             if border_shown != visible {
                 visible = border_shown;
@@ -519,7 +500,7 @@ pub(super) fn create_event_loop() -> ResultType<()> {
                     keep_on_top(&window);
                 }
             }
-            let mut wait = if arrows_shown { POINTER_CHECK } else { SCREEN_CHECK };
+            let mut wait = SCREEN_CHECK;
             if visible {
                 let (now, left) = pulse(shown_at.elapsed());
                 wait = wait.min(left);
