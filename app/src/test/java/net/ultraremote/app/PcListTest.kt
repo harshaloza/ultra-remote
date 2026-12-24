@@ -25,10 +25,10 @@ class PcListTest {
     }
 
     @Test fun search_finds_names_and_ids() {
-        val all = listOf(pc("246813579", 1, name = "Office Laptop"), pc("123456789", 2, name = "Office"), pc("my-pc", 3))
+        val all = listOf(pc("246813579", 1, name = "Travel Laptop"), pc("123456789", 2, name = "Office"), pc("my-pc", 3))
         fun found(q: String) = all.matching(q).ids()
         assertEquals(all.ids(), found("  "))
-        assertEquals(listOf("246813579"), found("laptop offic"))
+        assertEquals(listOf("246813579"), found("laptop trav"))
         assertEquals(listOf("246813579"), found("246 81"))
         assertEquals(listOf("123456789"), found("OFF"))
         assertEquals(listOf("my-pc"), found("My-"))
