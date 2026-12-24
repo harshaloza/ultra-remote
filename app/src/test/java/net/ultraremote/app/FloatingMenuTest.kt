@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FloatingMenuTest {
-    private val children = listOf(7, 4, 0, 0, 0, 6, 0)
+    private val children = listOf(7, 4, 0, 0, 0, 7, 0)
 
     /** Upright, sideways, and both with the phone keyboard open. */
     private fun everywhere(check: (Size, MenuWheel) -> Unit) {

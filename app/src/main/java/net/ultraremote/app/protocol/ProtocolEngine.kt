@@ -73,6 +73,18 @@ interface ProtocolEngine {
     /** Every answer of the PC about that, in words for the user. */
     val privacyNews: Flow<String>
 
+    /** Ring at the PC. [SessionStatus.call] follows. The app must be allowed to use the microphone. */
+    fun call()
+
+    /** Also stops the ringing. */
+    fun hangUp()
+
+    /** Stay in the call without being heard. */
+    fun setMicrophoneOff(off: Boolean)
+
+    /** Why a call ended, unless the user hung up. */
+    val callNews: Flow<String>
+
     /** Restart the PC at once; unsaved work there is lost. */
     fun restartPc()
 

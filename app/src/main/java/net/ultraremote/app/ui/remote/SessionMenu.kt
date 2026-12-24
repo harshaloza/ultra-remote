@@ -1,5 +1,6 @@
 package net.ultraremote.app.ui.remote
 
+import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -7,6 +8,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Keyboard
@@ -26,6 +29,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import net.ultraremote.app.domain.model.CallState
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.ScreenSize
 import net.ultraremote.app.domain.model.SessionStatus
@@ -48,6 +52,7 @@ fun SessionMenu(
     onFloating: (Boolean) -> Unit = {},
     onShortcuts: () -> Unit = {},
     onMouseSpeed: () -> Unit = {},
+    onCall: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     var sizing by remember { mutableStateOf(false) }
@@ -121,6 +126,12 @@ fun SessionMenu(
                     else -> "$unread new messages"
                 },
             ) { onChat(); onClose() }
+            val inCall = status.call != CallState.NONE
+            Action(
+                if (inCall) Icons.Filled.CallEnd else Icons.Filled.Call, if (inCall) "Hang up" else "Voice call",
+                note = if (inCall) null else noCall(status) ?: "Talk to the person at the PC. They have to accept.",
+                enabled = inCall || noCall(status) == null,
+            ) { if (inCall) vm.hangUp() else onCall(); onClose() }
             Action(
                 Icons.Filled.Folder, "Files",
                 note = if (status.filesAllowed) "Send files to the PC or save its files here" else "Switched off in RustDesk on the PC",
@@ -184,6 +195,15 @@ fun SessionMenu(
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
+}
+
+/** Why a call can't be started now, or null when it can. */
+fun noCall(status: SessionStatus): String? = when {
+    Build.VERSION.SDK_INT < 29 -> "Needs Android 10 or newer"
+    !status.soundAllowed -> "Sound is switched off in RustDesk on the PC"
+    // Their mouse is blocked, so nobody there could accept.
+    status.privacyOn -> "End the privacy screen first"
+    else -> null
 }
 
 @Composable

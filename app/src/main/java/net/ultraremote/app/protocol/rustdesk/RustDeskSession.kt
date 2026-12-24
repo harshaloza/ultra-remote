@@ -7,6 +7,8 @@ import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.RemoteDisplay
 import net.ultraremote.app.domain.model.ScreenSize
 import net.ultraremote.app.domain.model.SessionOptions
+import net.ultraremote.app.proto.AudioFormat
+import net.ultraremote.app.proto.AudioFrame
 import net.ultraremote.app.proto.Auth2FA
 import net.ultraremote.app.proto.ChatMessage
 import net.ultraremote.app.proto.Clipboard
@@ -26,6 +28,7 @@ import net.ultraremote.app.proto.SupportedResolutions
 import net.ultraremote.app.proto.SwitchDisplay
 import net.ultraremote.app.proto.TogglePrivacyMode
 import net.ultraremote.app.proto.VideoFrame
+import net.ultraremote.app.proto.VoiceCallRequest
 import net.ultraremote.app.transport.Transport
 import kotlin.random.Random
 
@@ -74,6 +77,8 @@ class RustDeskSession(
         data class RestartAllowed(val allowed: Boolean) : Event
         data class RecordingAllowed(val allowed: Boolean) : Event
         data class PrivacyAllowed(val allowed: Boolean) : Event
+        data class CallAnswered(val accepted: Boolean, val askedAt: Long) : Event
+        data object CallEndedByPc : Event
         data class Privacy(val news: PrivacyScreen.News) : Event
         /** Where the shown display sits on the host's whole desktop. */
         data class DisplayOrigin(val x: Int, val y: Int) : Event
@@ -128,6 +133,10 @@ class RustDeskSession(
                         }
                     }
                     Message.UnionCase.AUDIO_FRAME -> onEvent(Event.Sound(msg.audioFrame.data.toByteArray()))
+                    Message.UnionCase.VOICE_CALL_RESPONSE ->
+                        onEvent(Event.CallAnswered(msg.voiceCallResponse.accepted, msg.voiceCallResponse.reqTimestamp))
+                    // The PC can't call us; it uses this only to hang up.
+                    Message.UnionCase.VOICE_CALL_REQUEST -> if (!msg.voiceCallRequest.isConnect) onEvent(Event.CallEndedByPc)
                     Message.UnionCase.CLIPBOARD -> emitCopied(listOf(msg.clipboard), onEvent)
                     Message.UnionCase.MULTI_CLIPBOARDS -> emitCopied(msg.multiClipboards.clipboardsList, onEvent)
                     Message.UnionCase.CURSOR_POSITION ->
@@ -247,6 +256,25 @@ class RustDeskSession(
     fun setPrivacy(on: Boolean) {
         val key = privacyKey ?: return
         if (loggedIn) runCatching { send(misc { setTogglePrivacyMode(TogglePrivacyMode.newBuilder().setImplKey(key).setOn(on)) }) }
+    }
+
+    private fun callRequest(connect: Boolean, at: Long) =
+        Message.newBuilder().setVoiceCallRequest(VoiceCallRequest.newBuilder().setIsConnect(connect).setReqTimestamp(at)).build()
+
+    /** Rings at the PC. @param at comes back in [Event.CallAnswered]. @return false when it can't have reached the PC. */
+    fun askForCall(at: Long): Boolean = loggedIn && runCatching { send(callRequest(true, at)) }.isSuccess
+
+    fun endCall() {
+        runCatching { send(callRequest(false, System.currentTimeMillis())) }
+    }
+
+    /** Must come before the first [sendVoice]. */
+    fun startVoice(sampleRate: Int, channels: Int) {
+        runCatching { send(misc { setAudioFormat(AudioFormat.newBuilder().setSampleRate(sampleRate).setChannels(channels)) }) }
+    }
+
+    fun sendVoice(packet: ByteArray) {
+        runCatching { send(Message.newBuilder().setAudioFrame(AudioFrame.newBuilder().setData(ByteString.copyFrom(packet))).build()) }
     }
 
     /** Restarts Windows at once, without waiting for open programs. */

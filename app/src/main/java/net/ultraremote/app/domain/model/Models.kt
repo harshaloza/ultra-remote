@@ -27,6 +27,9 @@ enum class SessionState {
     FAILED,
 }
 
+/** A voice call with the person at the PC. */
+enum class CallState { NONE, RINGING, TALKING }
+
 /** One of the PC's screens. */
 data class RemoteDisplay(val width: Int, val height: Int)
 
@@ -57,6 +60,11 @@ data class SessionStatus(
     val privacySupported: Boolean = false,
     /** The PC confirmed that the cover is on. */
     val privacyOn: Boolean = false,
+    val call: CallState = CallState.NONE,
+    /** When talking began, on the clock that counts since the phone started. */
+    val callSince: Long? = null,
+    /** The person at the PC hears silence. */
+    val microphoneOff: Boolean = false,
     /** Windows ignores all our clicks and keys while an administrator's window is in front. */
     val adminWindowInFront: Boolean = false,
     /** Windows is asking on the PC whether a program may make changes. */

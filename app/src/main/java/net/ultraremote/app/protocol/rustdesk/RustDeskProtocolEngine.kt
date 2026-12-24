@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import net.ultraremote.app.chat.Chat
 import net.ultraremote.app.chat.ChatLine
 import net.ultraremote.app.clipboard.Copied
+import net.ultraremote.app.domain.model.CallState
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.ScreenSize
@@ -35,6 +36,8 @@ import net.ultraremote.app.protocol.ProtocolEngine
 import net.ultraremote.app.record.RecordingEnd
 import net.ultraremote.app.record.ScreenRecorder
 import net.ultraremote.app.screen.VideoRenderer
+import net.ultraremote.app.sound.Microphone
+import net.ultraremote.app.sound.PhoneMicrophone
 import net.ultraremote.app.sound.SoundPlayer
 import net.ultraremote.app.transport.Transport
 import java.util.concurrent.ConcurrentHashMap
@@ -57,6 +60,7 @@ class RustDeskProtocolEngine(
     private val openPeer: (peerId: String, stage: (SessionState, TransportKind, String) -> Unit) -> PeerConnector.Opened =
         PeerConnector(rendezvousHost, effectiveKey(rendezvousHost, serverKey)).let { { id, stage -> it.open(id, stage) } },
     clock: () -> Long = SystemClock::elapsedRealtime,
+    newMicrophone: () -> Microphone = ::PhoneMicrophone,
 ) : ProtocolEngine {
 
     private val _status = MutableStateFlow(SessionStatus())
@@ -229,7 +233,37 @@ class RustDeskProtocolEngine(
         options = options.copy(sound = on)
         if (!on) sound?.clear()
         // Reads the wish when it runs, so quick taps can't leave the PC with an older one.
-        io.launch { session?.setSound(options.sound) }
+        io.launch { session?.setSound(options.sound || talking) }
+    }
+
+    private val callWords = Channel<String>(Channel.BUFFERED)
+    override val callNews = callWords.receiveAsFlow()
+    @Volatile private var talking = false
+    private val voiceCall = VoiceCall(io, newMicrophone, ::callIs, { callWords.trySend(it) })
+
+    private fun callIs(state: CallState) {
+        val was = talking
+        talking = state == CallState.TALKING
+        if (talking != was) {
+            // With its sound switched off, the PC would neither play our voice nor send its microphone.
+            if (!options.sound) session?.setSound(talking)
+            sound?.clear()
+            sound?.setCall(talking)
+        }
+        _status.update { it.copy(call = state, callSince = if (talking) SystemClock.elapsedRealtime() else null, microphoneOff = false) }
+    }
+
+    override fun call() {
+        io.launch { if (_status.value.state == SessionState.CONNECTED) session?.let(voiceCall::call) }
+    }
+
+    override fun hangUp() {
+        io.launch { voiceCall.end() }
+    }
+
+    override fun setMicrophoneOff(off: Boolean) {
+        _status.update { if (it.call == CallState.TALKING) it.copy(microphoneOff = off) else it }
+        io.launch { voiceCall.setMicrophoneOff(_status.value.microphoneOff) }
     }
 
     override suspend fun connect(credentials: Credentials, options: SessionOptions) = withContext(Dispatchers.IO) {
@@ -399,7 +433,12 @@ class RustDeskProtocolEngine(
                     limit { it.copy(recordingAllowed = ev.allowed) }
                     if (!ev.allowed) recorder.stop("the PC doesn't allow recording")
                 }
-                is RustDeskSession.Event.SoundAllowed -> limit { it.copy(soundAllowed = ev.allowed) }
+                is RustDeskSession.Event.SoundAllowed -> {
+                    limit { it.copy(soundAllowed = ev.allowed) }
+                    if (!ev.allowed) voiceCall.end("The call ended, because sound was switched off in RustDesk on the PC")
+                }
+                is RustDeskSession.Event.CallAnswered -> voiceCall.answered(ev.accepted, ev.askedAt)
+                is RustDeskSession.Event.CallEndedByPc -> voiceCall.end("The call was ended at the PC", tellPc = false)
                 is RustDeskSession.Event.PrivacyAllowed -> limit { it.copy(privacyAllowed = ev.allowed) }
                 is RustDeskSession.Event.Privacy -> {
                     ev.news.on?.let { on ->
@@ -409,11 +448,12 @@ class RustDeskProtocolEngine(
                     privacyWords.trySend(ev.news.text)
                 }
                 is RustDeskSession.Event.SoundFormat -> {
-                    if (ev.channels in 1..2) soundChannels = ev.channels
+                    if (ev.channels in 1..2 && !talking) soundChannels = ev.channels
                     player.setFormat(ev.sampleRate, ev.channels)
                 }
-                is RustDeskSession.Event.Sound -> if (options.sound) {
-                    recorder.sound(ev.packet)
+                is RustDeskSession.Event.Sound -> if (options.sound || talking) {
+                    // What people say in a call isn't recorded.
+                    if (!talking) recorder.sound(ev.packet)
                     player.submit(ev.packet)
                 }
                 is RustDeskSession.Event.Said -> conversation.add(fromPc = true, ev.text)
@@ -432,6 +472,7 @@ class RustDeskProtocolEngine(
                 is RustDeskSession.Event.Error -> connectionLost(ev.reason)
             }
         }
+        voiceCall.end(if (closed) null else "The call ended, because the connection ended", tellPc = false)
         player.release()
     }
 
@@ -466,6 +507,7 @@ class RustDeskProtocolEngine(
         video.release()
         sound?.release()
         runCatching { transport?.close() }
+        voiceCall.end(tellPc = false)
         transport = null
         session = null
         _status.value = SessionStatus(SessionState.DISCONNECTED)

@@ -21,7 +21,7 @@ class SoundPlayer(
     /** Play further behind the PC, to ride out the uneven arrival on mobile data. */
     slowNetwork: Boolean = false,
 ) {
-    private data class Format(val sampleRate: Int, val channels: Int)
+    private data class Format(val sampleRate: Int, val channels: Int, val call: Boolean)
 
     private val cushionMs = if (slowNetwork) 200 else 80
     private val packets = SoundQueue()
@@ -33,13 +33,23 @@ class SoundPlayer(
     private var codec: MediaCodec? = null
     private var track: AudioTrack? = null
     private var starved = true
+    private var inCall = false
     private var ptsUs = 0L
 
     @Synchronized
     fun setFormat(sampleRate: Int, channels: Int) {
         if (released || sampleRate !in 8_000..48_000 || channels !in 1..2) return
-        format = Format(sampleRate, channels)
+        format = Format(sampleRate, channels, call)
         if (worker == null) worker = thread(name = "sound", isDaemon = true) { work() }
+    }
+
+    private var call = false
+
+    /** In a call the phone removes from its microphone what is played here, and the volume keys mean the call. */
+    @Synchronized
+    fun setCall(on: Boolean) {
+        call = on
+        format = format?.copy(call = on)
     }
 
     fun submit(packet: ByteArray) {
@@ -70,6 +80,7 @@ class SoundPlayer(
                     if (format != current) {
                         close()
                         current = format
+                        inCall = current?.call == true
                         codec = open(current ?: continue)
                     }
                     decode(packet)
@@ -118,7 +129,7 @@ class SoundPlayer(
             val o = c.dequeueOutputBuffer(info, 2_000)
             if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 track?.release()
-                track = createTrack(c.outputFormat)
+                track = createTrack(c.outputFormat, inCall)
                 starved = true
             } else if (o >= 0) {
                 if (info.size > 0) play(c.getOutputBuffer(o)!!.apply { position(info.offset); limit(info.offset + info.size) })
@@ -140,7 +151,7 @@ class SoundPlayer(
         t.write(pcm, pcm.remaining(), AudioTrack.WRITE_BLOCKING)
     }
 
-    private fun createTrack(out: MediaFormat): AudioTrack {
+    private fun createTrack(out: MediaFormat, call: Boolean): AudioTrack {
         val rate = out.getInteger(MediaFormat.KEY_SAMPLE_RATE)
         val mask = if (out.getInteger(MediaFormat.KEY_CHANNEL_COUNT) == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
         val frameBytes = if (mask == AudioFormat.CHANNEL_OUT_MONO) 2 else 4
@@ -150,8 +161,8 @@ class SoundPlayer(
         val t = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .setUsage(if (call) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA)
+                    .setContentType(if (call) AudioAttributes.CONTENT_TYPE_SPEECH else AudioAttributes.CONTENT_TYPE_MUSIC)
                     .build()
             )
             .setAudioFormat(AudioFormat.Builder().setSampleRate(rate).setChannelMask(mask).setEncoding(pcm).build())

@@ -464,3 +464,17 @@ Checked: tests, the simulated PC (size asked, asked again after a lost connectio
 From RustDesk's source it doesn't need to be installed on the PC. The same Windows calls (the user's token, `CreateProcessAsUserW`) worked here without administrator rights, with a harmless command, and then the cover itself did in the live test.
 
 Checked: tests, the simulated PC (asked, confirmed, asked again after a lost connection, not after Ctrl + P) and previews. Live between the Galaxy A55 and the PC (2026-12-24), Ultra Remote only started there, not installed: asked at 18:34:44, the cover was on the screen about 2 seconds later, frames kept reaching the phone while it was on (10 to 25 a second), and at 18:35:23 it was gone again with the session still running. The user ended it with Ctrl + P at the PC (the log doesn't say how it ended). Not checked live: ending it from the phone, ending by disconnecting, a lost connection while covered, more than one screen.
+
+## 2z. Voice call
+
+- Session menu > Voice call, or the floating button > Actions > Call. The person at the PC accepts in Ultra Remote's window there. Only the phone can call; RustDesk has no calls from the PC's side.
+- `VoiceCallRequest` / `VoiceCallResponse` (`protocol/rustdesk/VoiceCall.kt`). A late or foreign answer is ignored by its timestamp. Without an answer for 45 seconds the phone hangs up.
+- During the call the PC sends its microphone in place of its own sound; that comes back afterwards. A PC without a microphone keeps sending its own sound, so the caller would hear themselves.
+- With sound off, the host neither plays the caller nor sends its microphone. So the app switches sound on for the call and off again afterwards, and the sound button is disabled meanwhile.
+- The phone's voice: Opus, 48 kHz mono, 32 kbit/s, 20 ms packets (`sound/Microphone.kt`). Android has an Opus encoder from version 10; on older ones the call is disabled. The microphone runs only between accepting and hanging up. Switched off, it sends silence.
+- `sound/CallAudio.kt`: other apps go quiet, the voice comes from a headset or else the loudspeaker, with Android's echo removal. The PC's side has none: with loud speakers there, the caller can hear an echo.
+- What is said isn't recorded in a screen recording.
+- The call goes on in another app (a service of type `microphone`), and the 10-minute limit then doesn't end the session. A lost connection ends the call, also when the session comes back.
+- Not with the privacy screen on: nobody at the PC could accept.
+
+Checked: tests, the simulated PC (ringing, accepted, declined, hung up on either side, no answer, microphone lost, connection lost) and previews. The microphone, the encoder and the sound of a call can't be tested without a phone. NOT checked live yet: anything of this.

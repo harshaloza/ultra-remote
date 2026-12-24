@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import net.ultraremote.app.clipboard.Copied
 import net.ultraremote.app.connection.ConnectionManager
+import net.ultraremote.app.domain.model.CallState
 import net.ultraremote.app.domain.model.Credentials
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.ScreenSize
@@ -36,6 +37,7 @@ import net.ultraremote.app.record.RecordingEnd
 import net.ultraremote.app.service.ChatNotification
 import net.ultraremote.app.service.SessionService
 import net.ultraremote.app.session.SessionManager
+import net.ultraremote.app.sound.CallAudio
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -88,6 +90,11 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             tell(Notice("The PC didn't answer. Its screen may ${if (on) "still be seen" else "still be covered"}."))
         }
     }
+
+    fun call() = session.call()
+    fun hangUp() = session.hangUp()
+    fun setMicrophoneOff(off: Boolean) = session.setMicrophoneOff(off)
+    private val callAudio = CallAudio(app)
 
     fun setQuality(quality: PictureQuality) = session.setQuality(quality)
     fun taskManager() = session.taskManager()
@@ -181,6 +188,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch { chat.collect(chatWatch::update) }
+        viewModelScope.launch { session.callNews.collect { tell(Notice(it)) } }
+        viewModelScope.launch { status.collect { callAudio.set(it.call == CallState.TALKING) } }
         viewModelScope.launch {
             session.privacyNews.collect {
                 covering?.cancel()
@@ -200,6 +209,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             delay(SessionService.AWAY_LIMIT_MINUTES * 60_000L)
             // A transfer that waits for an answer would wait forever.
             files.state.first { s -> !s.busy || s.transfers.any { it.state == TransferState.ASKING } }
+            status.first { it.call == CallState.NONE }
             session.disconnect()
         }
     }
@@ -232,6 +242,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         leaving = true
         ChatNotification.clear(getApplication())
+        callAudio.set(false)
         // viewModelScope is already cancelled here, so the socket must be closed from another scope.
         CoroutineScope(Dispatchers.IO).launch { session.disconnect() }
         super.onCleared()

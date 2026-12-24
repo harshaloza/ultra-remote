@@ -1,29 +1,14 @@
 package net.ultraremote.app.ui.remote
 
-import android.app.Activity
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
 import android.os.SystemClock
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import androidx.compose.material.icons.filled.LinkOff
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.FiberManualRecord
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
-import androidx.core.view.WindowCompat
-import net.ultraremote.app.data.RecentConnectionsStore
-import net.ultraremote.app.ui.connect.groupedId
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,28 +16,43 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Balance
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.HighQuality
-import androidx.compose.material.icons.filled.Monitor
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.ViewStream
-import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.KeyboardCommandKey
-import androidx.compose.material.icons.filled.Mouse
-import androidx.compose.material.icons.filled.PowerSettingsNew
-import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Balance
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.FiberManualRecord
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardCommandKey
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.Monitor
+import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ViewStream
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -84,26 +84,31 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import net.ultraremote.app.clipboard.PhonePictures
 import net.ultraremote.app.connection.ConnectionManager
+import net.ultraremote.app.data.RecentConnectionsStore
 import net.ultraremote.app.data.SettingsStore
+import net.ultraremote.app.domain.model.CallState
 import net.ultraremote.app.domain.model.PictureQuality
 import net.ultraremote.app.domain.model.ScreenSize
-import net.ultraremote.app.input.PointerFeel
 import net.ultraremote.app.domain.model.SessionOptions
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.SessionStatus
 import net.ultraremote.app.files.TransferState
+import net.ultraremote.app.input.PointerFeel
 import net.ultraremote.app.record.RecordingState
 import net.ultraremote.app.service.SessionService
-import kotlin.math.roundToInt
+import net.ultraremote.app.ui.connect.groupedId
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -147,10 +152,10 @@ fun RemoteScreen(
     }
     // Follows the status itself, not what is drawn: drawing pauses while another app is in front.
     LaunchedEffect(vm) {
-        vm.status.map { it.state }.distinctUntilChanged().collect {
-            when (it) {
-                SessionState.CONNECTED -> SessionService.start(context)
-                SessionState.CODE_NEEDED -> SessionService.start(context, waitingForCode = true)
+        vm.status.map { it.state to (it.call != CallState.NONE) }.distinctUntilChanged().collect { (state, inCall) ->
+            when (state) {
+                SessionState.CONNECTED -> SessionService.start(context, if (inCall) SessionService.Doing.CALL else SessionService.Doing.SESSION)
+                SessionState.CODE_NEEDED -> SessionService.start(context, SessionService.Doing.WAITING_FOR_CODE)
                 SessionState.RECONNECTING -> Unit // Android may refuse to start it again from the background
                 else -> SessionService.stop(context)
             }
@@ -186,6 +191,14 @@ fun RemoteScreen(
     }
     val takeScreenshot = { vm.screenshot(placeForScreenshot::launch) }
     val record = { if (Build.VERSION.SDK_INT >= 29) vm.startRecording() else placeForRecording.launch(vm.recordingName()) }
+    val askForMicrophone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
+        if (allowed) vm.call() else vm.tell(Notice("A call needs the microphone. Allow it for Ultra Remote in the phone's settings."))
+    }
+    val call = {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.call()
+        else askForMicrophone.launch(Manifest.permission.RECORD_AUDIO)
+    }
+    val inCall = status.call != CallState.NONE
     val open = { which: Panel -> keyboardOpen = false; panel = which }
     var feel by remember { mutableStateOf(settings.pointerFeel) }
     val useFloating = { on: Boolean -> floating = on; settings.floatingButton = on }
@@ -199,6 +212,7 @@ fun RemoteScreen(
         onFloating = useFloating,
         onShortcuts = { open(Panel.SHORTCUTS) },
         onMouseSpeed = { open(Panel.MOUSE_SPEED) },
+        onCall = call,
         onClose = { menuOpen = false },
     )
     val messages = remember { SnackbarHostState() }
@@ -289,7 +303,7 @@ fun RemoteScreen(
             ToolbarButton(
                 if (sound) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
                 if (sound) "Sound" else "Muted",
-                enabled = connected && status.soundAllowed,
+                enabled = connected && status.soundAllowed && status.call != CallState.TALKING,
                 onClick = switchSound,
             )
             ToolbarButton(Icons.Filled.Tune, "More", enabled = connected, unread = unread) { menuOpen = true }
@@ -354,7 +368,7 @@ fun RemoteScreen(
                         MenuItem(
                             if (sound) "Mute" else "Sound on",
                             if (sound) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                            status.soundAllowed, onClick = switchSound,
+                            status.soundAllowed && status.call != CallState.TALKING, onClick = switchSound,
                         ),
                         MenuItem("Screenshot", Icons.Filled.PhotoCamera, status.videoShown, onClick = takeScreenshot),
                         if (recording.active) MenuItem("Stop", Icons.Filled.Stop, onClick = vm::stopRecording)
@@ -362,6 +376,8 @@ fun RemoteScreen(
                         MenuItem(
                             "Privacy", Icons.Filled.VisibilityOff, status.privacyOn || (status.privacySupported && status.privacyAllowed), on = status.privacyOn,
                         ) { vm.setPrivacy(!status.privacyOn) },
+                        if (inCall) MenuItem("Hang up", Icons.Filled.CallEnd, on = true, onClick = vm::hangUp)
+                        else MenuItem("Call", Icons.Filled.Call, noCall(status) == null, onClick = call),
                         MenuItem("Show bar", Icons.Filled.ViewStream) { useFloating(false) },
                         MenuItem("More", Icons.Filled.Tune) { menuOpen = true },
                     ),
@@ -475,6 +491,7 @@ private fun RemotePicture(
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small)
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                 )
+                if (status.call != CallState.NONE) CallBar(status, vm::setMicrophoneOff, vm::hangUp)
                 if (recording.active) RecordingTimer(recording.since, onStop = vm::stopRecording)
             }
         }
@@ -539,9 +556,9 @@ private fun ToolbarButton(icon: ImageVector, label: String, enabled: Boolean = t
 /** A long message would fill the screen; the chat has all of it. */
 private fun String.shortened() = if (length <= 200) this else take(200).trimEnd() + "…"
 
-/** Shows that a recording runs, and stops it. */
+/** Minutes and seconds, kept up to date. */
 @Composable
-fun RecordingTimer(since: Long?, onStop: () -> Unit) {
+fun timeSince(since: Long?): String {
     var now by remember { mutableStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(since) {
         while (since != null) {
@@ -550,6 +567,12 @@ fun RecordingTimer(since: Long?, onStop: () -> Unit) {
         }
     }
     val seconds = if (since == null) 0 else ((now - since) / 1000).coerceAtLeast(0)
+    return if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60) else "%d:%02d".format(seconds / 60, seconds % 60)
+}
+
+/** Shows that a recording runs, and stops it. */
+@Composable
+fun RecordingTimer(since: Long?, onStop: () -> Unit) {
     Surface(
         onClick = onStop,
         shape = MaterialTheme.shapes.small,
@@ -559,7 +582,7 @@ fun RecordingTimer(since: Long?, onStop: () -> Unit) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.FiberManualRecord, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
             Text(
-                (if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60) else "%d:%02d".format(seconds / 60, seconds % 60)) + "  Stop",
+                timeSince(since) + "  Stop",
                 style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 8.dp),
             )
         }
