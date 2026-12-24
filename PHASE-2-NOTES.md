@@ -320,3 +320,5 @@ Not checked live: the notification in another app, a dropped connection.
 - Saved as a fourth field in the same list, so lists from older versions still open.
 
 Checked: tests of order, limit, search and an old list; previews, also with only the room a phone keyboard leaves.
+
+On the phone (Galaxy A55, 2026-12-24): a star set on a PC saved by the older version stayed after closing and reopening the app, and is in the saved list. Not tried on the phone: order and search, which need two PCs.
