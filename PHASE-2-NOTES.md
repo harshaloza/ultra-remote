@@ -374,4 +374,4 @@ Checked: a film of the bug on the phone; tests of the wheel on four screen sizes
 - Holding opens the menu after 350 ms instead of 250, so a slow start of a drag does not open it.
 - Every session starts with the trackpad, and it is the first choice under Input.
 
-Checked: tests and previews. Not checked live yet.
+Checked: tests and previews. On the phone (Galaxy A55, 2026-12-24) the user reports that dragging is smooth. Not confirmed live: the corners, the second ring, and a phone held sideways.
