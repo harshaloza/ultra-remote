@@ -416,4 +416,4 @@ Checked: the real gesture code with simulated fingers at several speeds and both
 - Quality, sound and the chosen screen are put back. Clicks and keys from the moment of the loss are thrown away. A recording stops and is saved; copies stop and can be continued.
 - No new tries when the PC ended the session, after "Restart the PC", when the PC can't be verified, or when the first login never worked.
 
-Checked: the whole engine against a simulated PC over real sockets (without encryption, which has no library for tests), and previews. Live with airplane mode on the phone (2026-12-24): lost at 12:31:59, back at 12:32:06, and the PC logged "is recent session", so no new password was needed.
+Checked: the whole engine against a simulated PC over real sockets (without encryption, which has no library for tests), and previews. Live with airplane mode on the phone (2026-12-24): lost at 12:31:40, back at 12:32:06 on the sixth try, and the PC logged "is recent session", so no new password was needed.
