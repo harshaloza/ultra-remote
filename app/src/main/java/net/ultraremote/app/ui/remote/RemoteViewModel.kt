@@ -51,6 +51,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     val status = session.status
     val mouse get() = session.mouse
     val keyboard get() = session.keyboard
+    val physicalKeyboard get() = session.physicalKeyboard
 
     fun setVideoSurface(surface: Surface?) = session.setVideoSurface(surface)
 
@@ -78,6 +79,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             if (done == null && status.value.state == SessionState.CONNECTED) tell(Notice("The PC didn't change to $size"))
         }
     }
+
+    fun setBorder(on: Boolean) = session.setBorder(on)
 
     private var covering: Job? = null
 

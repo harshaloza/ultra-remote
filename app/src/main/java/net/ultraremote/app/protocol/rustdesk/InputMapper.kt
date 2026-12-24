@@ -25,8 +25,11 @@ object InputMapper {
             val button = when (event.button) {
                 InputEvent.Button.LEFT -> 1
                 InputEvent.Button.RIGHT -> 2
+                InputEvent.Button.MIDDLE -> 4
+                InputEvent.Button.BACK -> 8
+                InputEvent.Button.FORWARD -> 16
             }
-            mouse((if (event.down) DOWN else UP) or (button shl 3), event.x + originX, event.y + originY)
+            mouse((if (event.down) DOWN else UP) or (button shl 3), event.x + originX, event.y + originY, event.modifiers)
         }
         is InputEvent.MouseWheel -> mouse(WHEEL, 0, event.notches)
         is InputEvent.Key -> key(event.modifiers) {
@@ -36,24 +39,31 @@ object InputMapper {
         }
         is InputEvent.Shortcut -> key(event.modifiers) { setPress(true).setChr(event.char.code) }
         is InputEvent.Text -> key(emptySet()) { setSeq(event.text) }
+        is InputEvent.PhysicalKey -> Message.newBuilder().setKeyEvent(
+            KeyEvent.newBuilder().setMode(KeyboardMode.Map).setDown(event.down).setChr(event.place).apply {
+                // The host sets its own lock keys to these before the key.
+                if (event.capsLock) addModifiers(ControlKey.CapsLock)
+                if (event.numLock) addModifiers(ControlKey.NumLock)
+            }
+        ).build()
     }
 
-    private fun mouse(mask: Int, x: Int, y: Int): Message =
-        Message.newBuilder().setMouseEvent(MouseEvent.newBuilder().setMask(mask).setX(x).setY(y)).build()
+    private fun mouse(mask: Int, x: Int, y: Int, modifiers: Set<InputEvent.Modifier> = emptySet()): Message =
+        Message.newBuilder().setMouseEvent(
+            MouseEvent.newBuilder().setMask(mask).setX(x).setY(y).addAllModifiers(modifiers.map(::controlKey))
+        ).build()
 
     private fun key(modifiers: Set<InputEvent.Modifier>, build: KeyEvent.Builder.() -> Unit): Message {
         val event = KeyEvent.newBuilder().setMode(KeyboardMode.Legacy).apply(build)
-        for (m in modifiers) {
-            event.addModifiers(
-                when (m) {
-                    InputEvent.Modifier.CTRL -> ControlKey.Control
-                    InputEvent.Modifier.ALT -> ControlKey.Alt
-                    InputEvent.Modifier.SHIFT -> ControlKey.Shift
-                    InputEvent.Modifier.WIN -> ControlKey.Meta
-                }
-            )
-        }
+        for (m in modifiers) event.addModifiers(controlKey(m))
         return Message.newBuilder().setKeyEvent(event).build()
+    }
+
+    private fun controlKey(modifier: InputEvent.Modifier): ControlKey = when (modifier) {
+        InputEvent.Modifier.CTRL -> ControlKey.Control
+        InputEvent.Modifier.ALT -> ControlKey.Alt
+        InputEvent.Modifier.SHIFT -> ControlKey.Shift
+        InputEvent.Modifier.WIN -> ControlKey.Meta
     }
 
     private fun controlKey(key: RemoteKey): ControlKey = when (key) {

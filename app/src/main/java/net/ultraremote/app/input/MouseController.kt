@@ -10,6 +10,9 @@ class MouseController(private val sink: (InputEvent) -> Unit) {
 
     data class Position(val x: Float, val y: Float)
 
+    /** What is held on a real keyboard, for clicks such as Ctrl + click. */
+    var modifiers: () -> Set<InputEvent.Modifier> = { emptySet() }
+
     private val _position = MutableStateFlow<Position?>(null)
     /** Null until the pointer's place is known. */
     val position: StateFlow<Position?> = _position.asStateFlow()
@@ -45,6 +48,6 @@ class MouseController(private val sink: (InputEvent) -> Unit) {
 
     private fun button(button: Button, down: Boolean) {
         val p = _position.value ?: return
-        sink(InputEvent.MouseButton(button, down, p.x.toInt(), p.y.toInt()))
+        sink(InputEvent.MouseButton(button, down, p.x.toInt(), p.y.toInt(), modifiers()))
     }
 }

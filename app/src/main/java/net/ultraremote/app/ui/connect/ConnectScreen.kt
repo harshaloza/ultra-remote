@@ -287,7 +287,7 @@ private fun ConnectForm(
         Column(Modifier.padding(20.dp)) {
             Text("Connect to a PC", style = MaterialTheme.typography.titleLarge)
             Text(
-                "Enter the ID and password shown in RustDesk on the PC.",
+                "Enter the ID and password shown in Ultra Remote on the PC.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

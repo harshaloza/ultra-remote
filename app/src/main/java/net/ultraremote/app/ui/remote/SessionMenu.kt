@@ -8,6 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -55,6 +56,7 @@ fun SessionMenu(
     onMouseSpeed: () -> Unit = {},
     onCall: () -> Unit = {},
     onCommandLine: () -> Unit = {},
+    onBorder: (Boolean) -> Unit = {},
     onClose: () -> Unit,
 ) {
     var sizing by remember { mutableStateOf(false) }
@@ -113,7 +115,7 @@ fun SessionMenu(
             } else {
                 Action(
                     Icons.Filled.FiberManualRecord, "Record the screen",
-                    note = if (status.recordingAllowed) "A video with sound, unless the sound is off" else "Switched off in RustDesk on the PC",
+                    note = if (status.recordingAllowed) "A video with sound, unless the sound is off" else "Switched off on the PC",
                     enabled = status.videoShown && status.recordingAllowed,
                 ) { onRecord(); onClose() }
             }
@@ -136,7 +138,7 @@ fun SessionMenu(
             ) { if (inCall) vm.hangUp() else onCall(); onClose() }
             Action(
                 Icons.Filled.Folder, "Files",
-                note = if (status.filesAllowed) "Send files to the PC or save its files here" else "Switched off in RustDesk on the PC",
+                note = if (status.filesAllowed) "Send files to the PC or save its files here" else "Switched off on the PC",
                 enabled = status.filesAllowed,
             ) { onFiles(); onClose() }
             Action(
@@ -152,27 +154,36 @@ fun SessionMenu(
                 note = when {
                     status.privacyOn -> "The PC's screen is covered now"
                     !status.privacySupported -> "This PC can't cover its screen"
-                    !status.privacyAllowed -> "Switched off in RustDesk on the PC"
+                    !status.privacyAllowed -> "Switched off on the PC"
                     else -> "Covers the PC's screen and blocks its own keyboard and mouse"
                 },
                 enabled = status.privacyOn || (status.privacySupported && status.privacyAllowed),
             ) { vm.setPrivacy(!status.privacyOn); onClose() }
+            Action(
+                Icons.Filled.BorderOuter, if (status.borderOn && status.borderAllowed) "Hide the glowing border" else "Show the glowing border",
+                note = when {
+                    !status.borderSupported -> "Needs the newest Ultra Remote on the PC"
+                    !status.borderAllowed -> "Switched off on the PC"
+                    else -> "Around the PC's screen, while you are connected"
+                },
+                enabled = status.borderSupported && status.borderAllowed,
+            ) { onBorder(!status.borderOn); onClose() }
             Action(Icons.Filled.Mouse, "Mouse speed", note = "Arrow, scrolling and its direction", enabled = control) { onMouseSpeed(); onClose() }
             Action(
                 Icons.Filled.Speed, "Task Manager",
                 // It runs as administrator: in front, it would block every click from this phone.
-                note = if (status.signInScreenReachable) null else "Only works when RustDesk is installed on the PC",
+                note = if (status.signInScreenReachable) null else "Only works when Ultra Remote is installed on the PC",
                 enabled = control && status.signInScreenReachable,
             ) { vm.taskManager(); onClose() }
             Action(
                 Icons.Filled.Keyboard, "Ctrl + Alt + Del",
-                note = if (status.signInScreenReachable) null else "Only works when RustDesk is installed on the PC",
+                note = if (status.signInScreenReachable) null else "Only works when Ultra Remote is installed on the PC",
                 enabled = control && status.signInScreenReachable,
             ) { vm.ctrlAltDel(); onClose() }
             Action(Icons.Filled.Lock, "Lock the PC", enabled = control) { confirm = Confirm.LOCK }
             Action(
                 Icons.Filled.RestartAlt, "Restart the PC",
-                note = if (status.restartAllowed) null else "Switched off in RustDesk on the PC",
+                note = if (status.restartAllowed) null else "Switched off on the PC",
                 enabled = control && status.restartAllowed,
                 color = MaterialTheme.colorScheme.error,
             ) { confirm = Confirm.RESTART }
@@ -186,7 +197,7 @@ fun SessionMenu(
 
     confirm?.let { what ->
         val shutOut = if (status.signInScreenReachable) "" else
-            " You won't be able to get back in from this phone until someone signs in at the PC, because RustDesk isn't installed there."
+            " You won't be able to get back in from this phone until someone signs in at the PC, because Ultra Remote isn't installed there."
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text(if (what == Confirm.LOCK) "Lock the PC?" else "Restart the PC?") },
@@ -207,7 +218,7 @@ fun SessionMenu(
 /** Why a call can't be started now, or null when it can. */
 fun noCall(status: SessionStatus): String? = when {
     Build.VERSION.SDK_INT < 29 -> "Needs Android 10 or newer"
-    !status.soundAllowed -> "Sound is switched off in RustDesk on the PC"
+    !status.soundAllowed -> "Sound is switched off on the PC"
     // Their mouse is blocked, so nobody there could accept.
     status.privacyOn -> "End the privacy screen first"
     else -> null

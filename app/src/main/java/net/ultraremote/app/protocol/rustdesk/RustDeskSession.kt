@@ -65,7 +65,8 @@ class RustDeskSession(
         /** The PC wants a two-factor code: give it to [sendCode]. */
         data class CodeNeeded(val problem: String?) : Event
         data class LoggedIn(val width: Int, val height: Int, val host: String, val signInScreenReachable: Boolean,
-            val privacySupported: Boolean = false, val commandLineSupported: Boolean = false) : Event
+            val privacySupported: Boolean = false, val commandLineSupported: Boolean = false,
+            val borderSupported: Boolean = false, val borderAllowed: Boolean = false) : Event
         data class Displays(val all: List<RemoteDisplay>) : Event
         /** The host now shows another screen, or the shown one changed size. */
         data class DisplayShown(
@@ -252,6 +253,10 @@ class RustDeskSession(
         if (loggedIn) runCatching { send(misc { setOption(OptionMessage.newBuilder().setImageQuality(wire)) }) }
     }
 
+    fun setBorder(on: Boolean) {
+        if (loggedIn) runCatching { send(misc { setOption(OptionMessage.newBuilder().setScreenBorder(bool(on))) }) }
+    }
+
     @Volatile private var privacyKey: String? = null
 
     fun setPrivacy(on: Boolean) {
@@ -346,8 +351,14 @@ class RustDeskSession(
                         signInScreenReachable = answer.pc.sasEnabled,
                         privacySupported = privacyKey != null,
                         commandLineSupported = answer.pc.features.terminal,
+                        borderSupported = BORDER in answer.pc.platformAdditions,
+                        borderAllowed = "$BORDER:true" in answer.pc.platformAdditions,
                     )
                 )
+                // Only our own Windows program: others would also show their arrow in the picture we get.
+                if (BORDER in answer.pc.platformAdditions) {
+                    send(misc { setOption(OptionMessage.newBuilder().setShowMyCursor(OptionMessage.BoolOption.Yes)) })
+                }
                 onEvent(Event.Displays(displaysOf(answer.pc)))
                 if (d != null) onEvent(
                     Event.DisplayShown(displays.indexOf(d), d.width, d.height, sizesOf(answer.pc.resolutions), sizeOf(d.originalResolution))
@@ -391,6 +402,9 @@ class RustDeskSession(
         private const val CODE_TOO_LATE =
             "The connection closed before a code was accepted. The PC waits about 3 minutes for it. Connect again to try once more."
 
+        /** In the PC's description when it is our own program, with whether its settings allow the border. */
+        private const val BORDER = "\"screen_border\""
+
         private const val AWAY_FPS = 1
         /** What the host uses when it isn't told anything. */
         private const val NORMAL_FPS = 30
@@ -426,6 +440,7 @@ class RustDeskSession(
                 (if (slowNetwork) SLOW_NETWORK_OPTIONS else LOGIN_OPTIONS).toBuilder()
                     .setDisableAudio(bool(!options.sound))
                     .setDisableClipboard(bool(!options.shareClipboard))
+                    .setScreenBorder(bool(options.border))
             )
             .build()
 

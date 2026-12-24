@@ -28,6 +28,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     var share by remember { mutableStateOf(store.shareClipboard) }
     var sound by remember { mutableStateOf(store.sound) }
     var feel by remember { mutableStateOf(store.pointerFeel) }
+    var border by remember { mutableStateOf(store.screenBorder) }
     var floating by remember { mutableStateOf(store.floatingButton) }
     val changed = host != ConnectionManager.rendezvousHost || key != ConnectionManager.serverKey
     val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
@@ -58,6 +59,10 @@ fun SettingsScreen(onBack: () -> Unit) {
                     sound = it; store.sound = it
                 }
                 Spacer(Modifier.height(16.dp))
+                Toggle("Glowing border on the PC", "Shows on the PC's screen while you are connected.", border) {
+                    border = it; store.screenBorder = it
+                }
+                Spacer(Modifier.height(16.dp))
                 Toggle("Floating button", "One small button instead of the button bar. Tap it, or hold it and slide to a choice.", floating) {
                     floating = it; store.floatingButton = it
                 }
@@ -67,6 +72,8 @@ fun SettingsScreen(onBack: () -> Unit) {
             Section("Mouse") {
                 PointerSettings(feel, { feel = it; store.pointerFeel = it })
                 Note("Arrow speed is for the trackpad. You can also change this during a session, under More, Mouse speed.")
+                Spacer(Modifier.height(8.dp))
+                Note("A keyboard or mouse connected to this phone also controls the PC.")
             }
             Section("Server") {
                 Note("The server helps this phone find your PC. Both must use the same one.")
@@ -84,7 +91,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     value = key,
                     onValueChange = { key = it.trim() },
                     label = { Text("Key") },
-                    supportingText = { Text("Leave empty for RustDesk's public server") },
+                    supportingText = { Text("Leave empty for the public server") },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.fillMaxWidth(),
@@ -106,7 +113,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     onClick = { host = RustDeskProtocolEngine.DEFAULT_RENDEZVOUS; key = "" },
                     enabled = host != RustDeskProtocolEngine.DEFAULT_RENDEZVOUS || key.isNotEmpty(),
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Fill in RustDesk's public server") }
+                ) { Text("Fill in the public server") }
             }
             Section("About") {
                 Text("Ultra Remote $version", style = MaterialTheme.typography.bodyLarge)

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.FiberManualRecord
@@ -72,6 +73,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -137,7 +140,7 @@ fun RemoteScreen(
 
     LaunchedEffect(partnerId) {
         // Sound would compete with the picture for a slow link, so on mobile data it waits to be asked for.
-        vm.connect(partnerId, SessionOptions(settings.sound && !ConnectionManager.onMeteredNetwork(), share))
+        vm.connect(partnerId, SessionOptions(settings.sound && !ConnectionManager.onMeteredNetwork(), share, settings.screenBorder))
     }
     if (share) SharedClipboard(
         connected, vm.copiedOnPc, vm::sendCopied,
@@ -206,6 +209,10 @@ fun RemoteScreen(
     val open = { which: Panel -> keyboardOpen = false; panel = which }
     var feel by remember { mutableStateOf(settings.pointerFeel) }
     val useFloating = { on: Boolean -> floating = on; settings.floatingButton = on }
+    val useBorder = { on: Boolean -> vm.setBorder(on); settings.screenBorder = on }
+    PhysicalKeys(
+        on = connected && status.controlAllowed && !filesOpen && !chatOpen && !commandsOpen, vm.physicalKeyboard, vm.mouse,
+    )
     if (menuOpen && connected) SessionMenu(
         status, vm, recording.active, unread,
         onScreenshot = takeScreenshot,
@@ -218,6 +225,7 @@ fun RemoteScreen(
         onMouseSpeed = { open(Panel.MOUSE_SPEED) },
         onCall = call,
         onCommandLine = openCommands,
+        onBorder = useBorder,
         onClose = { menuOpen = false },
     )
     val messages = remember { SnackbarHostState() }
@@ -351,6 +359,10 @@ fun RemoteScreen(
                         MenuItem("Balanced", Icons.Filled.Balance, on = status.quality == PictureQuality.BALANCED) { vm.setQuality(PictureQuality.BALANCED) },
                         MenuItem("Fast", Icons.Filled.Speed, on = status.quality == PictureQuality.FAST) { vm.setQuality(PictureQuality.FAST) },
                         MenuItem("Size", Icons.Filled.AspectRatio, status.sizes.size > 1 && control && !recording.active) { sizing = true },
+                    ) + (
+                        // The ring has seven places, and choosing a screen matters more.
+                        if (status.displays.size > 2 || !status.borderSupported) emptyList()
+                        else listOf(MenuItem("Border", Icons.Filled.BorderOuter, status.borderAllowed, on = status.borderOn && status.borderAllowed) { useBorder(!status.borderOn) })
                     ) + if (status.displays.size < 2) emptyList() else status.displays.indices.take(MAX_SCREENS).map { i ->
                         MenuItem("Screen ${i + 1}", Icons.Filled.Monitor, on = i == status.currentDisplay) { vm.showDisplay(i) }
                     },
@@ -442,8 +454,10 @@ private fun RemotePicture(
             val pad by rememberUpdatedState(trackpad)
             val newestFeel by rememberUpdatedState(feel)
             // The view follows the pointer on the trackpad, and while the phone keyboard hides part of it.
+            var mouseInUse by remember { mutableStateOf(false) }
             LaunchedEffect(pointer, covered, trackpad) {
-                if (trackpad || covered > 0) pointer?.let { view.reveal(it.x, it.y) }
+                // A real mouse moves the picture only at the edges; anything else would pull it from under the arrow.
+                if ((trackpad || covered > 0) && !mouseInUse) pointer?.let { view.reveal(it.x, it.y) }
             }
             AndroidView(
                 // Laid out by hand: a zoomed picture is larger than the space it is shown in.
@@ -467,7 +481,9 @@ private fun RemotePicture(
                 remoteGestures(vm.mouse, { pad }, { newestFeel }, view) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
-            }
+            }.pointerInput(vm) { realMouse(vm.mouse, view) { mouseInUse = it } }
+                // Our own arrow is there already.
+                .pointerHoverIcon(PointerIcon(android.view.PointerIcon.TYPE_NULL))
             if (lost && status.videoShown) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)))
             Canvas(Modifier.fillMaxSize().then(touch)) {
                 val p = pointer ?: return@Canvas

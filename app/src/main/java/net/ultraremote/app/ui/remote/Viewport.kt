@@ -82,6 +82,27 @@ class Viewport {
         moveTo(f.left + p.x.coerceIn(mx, v.width - mx) - p.x, f.top + p.y.coerceIn(my, v.height - my) - p.y)
     }
 
+    /** Whether there is more picture beyond the edge that [p] is within [edge] of. */
+    fun canPush(p: Offset, edge: Float) = pushed(p, edge, 1f) != Offset.Zero
+
+    /** Moves the picture by [step], to show more of it at the edge where [p] is. */
+    fun push(p: Offset, edge: Float, step: Float) {
+        val by = pushed(p, edge, step)
+        val f = frame
+        if (by != Offset.Zero) moveTo(f.left + by.x, f.top + by.y)
+    }
+
+    private fun pushed(p: Offset, edge: Float, step: Float): Offset {
+        val f = frame
+        fun along(at: Float, start: Float, size: Float, room: Float): Float {
+            val before = -start
+            val after = start + size - room
+            // Less than a pixel is only rounding.
+            return if (at < edge && before > 1f) minOf(step, before) else if (at > room - edge && after > 1f) -minOf(step, after) else 0f
+        }
+        return Offset(along(p.x, f.left, f.width, bounds.visible.width), along(p.y, f.top, f.height, bounds.visible.height))
+    }
+
     private fun moveTo(left: Float, top: Float) = bounds.run {
         val s = fit * zoom
         center = Offset((visible.width / 2 - left) / s, (visible.height / 2 - top) / s)

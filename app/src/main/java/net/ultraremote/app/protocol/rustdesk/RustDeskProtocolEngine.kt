@@ -153,6 +153,12 @@ class RustDeskProtocolEngine(
         io.launch { session?.setQuality(_status.value.quality) }
     }
 
+    override fun setBorder(on: Boolean) {
+        options = options.copy(border = on)
+        _status.update { it.copy(borderOn = on) }
+        io.launch { session?.setBorder(options.border) }
+    }
+
     @Volatile private var privacyWanted = false
     private val privacyWords = Channel<String>(Channel.BUFFERED)
     override val privacyNews = privacyWords.receiveAsFlow()
@@ -410,7 +416,8 @@ class RustDeskProtocolEngine(
                     peer.transport.setReadTimeout(Comeback.SILENCE_MS)
                     _status.value = limits.copy(
                         state = SessionState.CONNECTED, transport = kind,
-                        message = ev.host, privacySupported = ev.privacySupported, commandLineSupported = ev.commandLineSupported, remoteWidth = ev.width, remoteHeight = ev.height,
+                        message = ev.host, privacySupported = ev.privacySupported, commandLineSupported = ev.commandLineSupported,
+                        borderSupported = ev.borderSupported, borderAllowed = ev.borderAllowed, borderOn = options.border, remoteWidth = ev.width, remoteHeight = ev.height,
                         hostName = ev.host, signInScreenReachable = ev.signInScreenReachable,
                         quality = chosenQuality ?: if (slow) PictureQuality.FAST else PictureQuality.BALANCED,
                     )
@@ -439,7 +446,7 @@ class RustDeskProtocolEngine(
                 }
                 is RustDeskSession.Event.SoundAllowed -> {
                     limit { it.copy(soundAllowed = ev.allowed) }
-                    if (!ev.allowed) voiceCall.end("The call ended, because sound was switched off in RustDesk on the PC")
+                    if (!ev.allowed) voiceCall.end("The call ended, because sound was switched off on the PC")
                 }
                 is RustDeskSession.Event.CallAnswered -> voiceCall.answered(ev.accepted, ev.askedAt)
                 is RustDeskSession.Event.CallEndedByPc -> voiceCall.end("The call was ended at the PC", tellPc = false)

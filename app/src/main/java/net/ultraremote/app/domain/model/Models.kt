@@ -62,6 +62,10 @@ data class SessionStatus(
     val commandLineSupported: Boolean = false,
     /** The PC confirmed that the cover is on. */
     val privacyOn: Boolean = false,
+    /** The PC runs our own program, which shows our arrow there and can glow around its screen. */
+    val borderSupported: Boolean = false,
+    val borderAllowed: Boolean = false,
+    val borderOn: Boolean = false,
     val call: CallState = CallState.NONE,
     /** When talking began, on the clock that counts since the phone started. */
     val callSince: Long? = null,
@@ -80,7 +84,7 @@ data class SessionStatus(
     /** Its size before anyone changed it from afar. */
     val normalSize: ScreenSize? = null,
     /**
-     * True when RustDesk runs on the PC as an installed service. Only then does Ctrl+Alt+Del work,
+     * True when the program runs on the PC as an installed service. Only then does Ctrl+Alt+Del work,
      * and can the Windows sign-in screen be seen and used from here.
      */
     val signInScreenReachable: Boolean = false,
@@ -91,6 +95,8 @@ data class SessionStatus(
 data class SessionOptions(
     val sound: Boolean = false,
     val shareClipboard: Boolean = false,
+    /** Glow around the PC's screen. */
+    val border: Boolean = true,
 )
 
 /** Credentials entered on the connect screen. */

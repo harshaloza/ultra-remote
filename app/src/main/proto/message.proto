@@ -707,6 +707,8 @@ message OptionMessage {
   BoolOption disable_camera = 17;
   BoolOption terminal_persistent = 18;
   BoolOption show_my_cursor = 19;
+  // Ultra Remote's own: the glowing border on the controlled screen.
+  BoolOption screen_border = 1001;
 }
 
 message TestDelay {

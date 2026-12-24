@@ -76,6 +76,9 @@ interface ProtocolEngine {
     /** Every answer of the PC about that, in words for the user. */
     val privacyNews: Flow<String>
 
+    /** Glow around the PC's screen while we are connected. [SessionStatus.borderOn] follows at once. */
+    fun setBorder(on: Boolean)
+
     /** Ring at the PC. [SessionStatus.call] follows. The app must be allowed to use the microphone. */
     fun call()
 

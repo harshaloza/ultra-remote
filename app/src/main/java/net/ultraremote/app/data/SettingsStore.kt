@@ -29,6 +29,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_CLIPBOARD, true)
         set(value) = prefs.edit().putBoolean(KEY_CLIPBOARD, value).apply()
 
+    /** Glow around the PC's screen during a session. */
+    var screenBorder: Boolean
+        get() = prefs.getBoolean(KEY_BORDER, true)
+        set(value) = prefs.edit().putBoolean(KEY_BORDER, value).apply()
+
     /** One floating button during a session, instead of the bar. */
     var floatingButton: Boolean
         get() = prefs.getBoolean(KEY_FLOATING, true)
@@ -52,6 +57,7 @@ class SettingsStore(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_ASKED_NOTIFY, value).apply()
 
     private companion object {
+        const val KEY_BORDER = "screen_border"
         const val KEY_ARROW = "arrow_speed"
         const val KEY_SCROLL = "scroll_speed"
         const val KEY_REVERSED = "scroll_reversed"

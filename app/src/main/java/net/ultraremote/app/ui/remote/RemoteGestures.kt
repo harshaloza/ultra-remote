@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.dp
 import net.ultraremote.app.input.InputEvent.Button
@@ -33,6 +34,7 @@ suspend fun PointerInputScope.remoteGestures(
 
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
+        if (down.type == PointerType.Mouse) return@awaitEachGesture // see realMouse
         val pad = trackpad()
         if (!pad && !view.frame.contains(down.position)) return@awaitEachGesture
 

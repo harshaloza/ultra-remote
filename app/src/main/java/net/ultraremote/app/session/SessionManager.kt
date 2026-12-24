@@ -13,6 +13,7 @@ import net.ultraremote.app.files.SaveTarget
 import net.ultraremote.app.input.InputEvent
 import net.ultraremote.app.input.KeyboardController
 import net.ultraremote.app.input.MouseController
+import net.ultraremote.app.input.PhysicalKeyboard
 import net.ultraremote.app.input.RemoteKey
 import net.ultraremote.app.protocol.ProtocolEngine
 import net.ultraremote.app.record.RecordingEnd
@@ -27,6 +28,8 @@ class SessionManager(private val engine: ProtocolEngine) {
 
     val mouse = MouseController { engine.sendInput(it) }
     val keyboard = KeyboardController { engine.sendInput(it) }
+    /** A keyboard connected to the phone. */
+    val physicalKeyboard = PhysicalKeyboard { engine.sendInput(it) }
 
     val files get() = engine.files
     val commandLine get() = engine.commandLine
@@ -40,6 +43,7 @@ class SessionManager(private val engine: ProtocolEngine) {
     fun setScreenSize(size: ScreenSize) = engine.setScreenSize(size)
     fun setQuality(quality: PictureQuality) = engine.setQuality(quality)
     fun setPrivacy(on: Boolean) = engine.setPrivacy(on)
+    fun setBorder(on: Boolean) = engine.setBorder(on)
     val privacyNews get() = engine.privacyNews
     fun call() = engine.call()
     fun hangUp() = engine.hangUp()
@@ -60,6 +64,7 @@ class SessionManager(private val engine: ProtocolEngine) {
 
     init {
         engine.setPointerListener(mouse::hostMoved)
+        mouse.modifiers = { physicalKeyboard.modifiers }
     }
 
     fun setVideoSurface(surface: Surface?) = engine.setVideoSurface(surface)

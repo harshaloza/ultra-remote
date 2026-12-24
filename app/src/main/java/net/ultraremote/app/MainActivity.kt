@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,10 +13,16 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableStateFlow
 import net.ultraremote.app.connection.ConnectionManager
 import net.ultraremote.app.data.SettingsStore
+import net.ultraremote.app.input.PhysicalKeyHost
 import net.ultraremote.app.shortcut.PcShortcuts
 import net.ultraremote.app.ui.theme.UltraRemoteTheme
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), PhysicalKeyHost {
+    override var onPhysicalKey: ((KeyEvent) -> Boolean)? = null
+
+    @Suppress("RestrictedApi") // the lint rule is about ComponentActivity's own override
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = onPhysicalKey?.invoke(event) == true || super.dispatchKeyEvent(event)
+
     /** The PC whose home screen icon was tapped, until a screen has dealt with it. */
     private val tapped = MutableStateFlow<String?>(null)
 
