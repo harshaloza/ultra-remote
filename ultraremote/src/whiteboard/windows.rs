@@ -25,6 +25,13 @@ const GLOW: f32 = 18.0;
 const LINE: f32 = 3.0;
 const BLUE: (u8, u8, u8) = (30, 136, 255);
 const LIGHT: (u8, u8, u8) = (170, 222, 255);
+/// The border is bright for half of this time and dim for the other half.
+const PULSE: Duration = Duration::from_millis(2000);
+/// How long it takes from one to the other, and in how many steps. Every step is also a new picture for the
+/// other side, so there are few, and none in between.
+const FADE: Duration = Duration::from_millis(300);
+const FADE_STEPS: u32 = 5;
+const DIM: u8 = 80;
 /// How often to see who moved the pointer last.
 const POINTER_CHECK: Duration = Duration::from_millis(100);
 /// A move this long after the other side's last one was made at this PC.
@@ -56,8 +63,10 @@ mod win32 {
     /// changing a window's size, still tell something and stay.
     pub const POINTERS: [u32; 4] = [32512, 32513, 32649, 32650];
     pub const SPI_SETCURSORS: u32 = 0x57;
-    /// Use the picture's opacity (the 1), with nothing taken off (the ff).
-    pub const BLEND: u32 = 0x01ff_0000;
+    /// Use the picture's own opacity, and [opacity] on top of it.
+    pub fn blend(opacity: u8) -> u32 {
+        0x0100_0000 | (opacity as u32) << 16
+    }
     pub const ULW_ALPHA: u32 = 2;
     pub const HWND_TOPMOST: isize = -1;
     /// Keep size and place, don't activate, don't send the window to other windows' owners.
@@ -162,8 +171,31 @@ fn new_bitmap(width: i32, height: i32) -> Option<(isize, *mut u32)> {
     (bitmap != 0 && !bits.is_null()).then_some((bitmap, bits as *mut u32))
 }
 
+/// How bright the border is this long after it came up, and how long it stays that way.
+fn pulse(shown: Duration) -> (u8, Duration) {
+    let half = PULSE / 2;
+    let into = Duration::from_millis((shown.as_millis() % PULSE.as_millis()) as u64);
+    let (to_dim, at) = if into < half { (false, into) } else { (true, into - half) };
+    let step = FADE / FADE_STEPS;
+    let steps = ((at.as_millis() / step.as_millis()) as u32 + 1).min(FADE_STEPS);
+    let left = if steps < FADE_STEPS { step * steps - at } else { half - at };
+    let way = (255 - DIM) as u32 * steps / FADE_STEPS;
+    (if to_dim { 255 - way as u8 } else { DIM + way as u8 }, left)
+}
+
+/// Changes how bright the border is that the window already has.
+fn set_brightness(window: &Window, brightness: u8) -> Result<(), Error> {
+    use std::ptr::null;
+    let done = unsafe {
+        win32::UpdateLayeredWindow(
+            window.hwnd() as isize, 0, null(), null(), 0, null(), 0, &win32::blend(brightness), win32::ULW_ALPHA,
+        )
+    };
+    if done != 0 { Ok(()) } else { Err(Error::last_os_error()) }
+}
+
 /// Puts the border into the window. Windows keeps it there, so this is needed again only for other screens.
-fn show_border(window: &Window, layout: &Layout) -> Result<(), Error> {
+fn show_border(window: &Window, layout: &Layout, brightness: u8) -> Result<(), Error> {
     let (w, h) = (layout.width as i32, layout.height as i32);
     let (bitmap, bits) = new_bitmap(w, h).ok_or_else(Error::last_os_error)?;
     unsafe {
@@ -173,7 +205,8 @@ fn show_border(window: &Window, layout: &Layout) -> Result<(), Error> {
         let place = win32::Point { x: layout.x, y: layout.y };
         let size = win32::Size { width: w, height: h };
         let done = win32::UpdateLayeredWindow(
-            window.hwnd() as isize, 0, &place, &size, dc, &win32::Point::default(), 0, &win32::BLEND, win32::ULW_ALPHA,
+            window.hwnd() as isize, 0, &place, &size, dc, &win32::Point::default(), 0, &win32::blend(brightness),
+            win32::ULW_ALPHA,
         );
         let result = if done != 0 { Ok(()) } else { Err(Error::last_os_error()) };
         win32::SelectObject(dc, before);
@@ -412,6 +445,8 @@ pub(super) fn create_event_loop() -> ResultType<()> {
     let mut visible = false;
     let mut arrows_shown = false;
     let mut changed = true;
+    let mut shown_at = Instant::now();
+    let mut brightness = 0;
     let mut pointer = Pointer::default();
     let mut place_before = win32::Point::default();
     // When the other side moved last.
@@ -475,6 +510,7 @@ pub(super) fn create_event_loop() -> ResultType<()> {
             if border_shown != visible {
                 visible = border_shown;
                 changed = true;
+                shown_at = Instant::now();
                 let how = if visible { win32::SW_SHOWNOACTIVATE } else { win32::SW_HIDE };
                 unsafe {
                     win32::ShowWindow(window.hwnd() as isize, how);
@@ -483,15 +519,44 @@ pub(super) fn create_event_loop() -> ResultType<()> {
                     keep_on_top(&window);
                 }
             }
-            if changed && visible {
+            let mut wait = if arrows_shown { POINTER_CHECK } else { SCREEN_CHECK };
+            if visible {
+                let (now, left) = pulse(shown_at.elapsed());
+                wait = wait.min(left);
+                let done = if changed {
+                    show_border(&window, &layout, now)
+                } else if now != brightness {
+                    set_brightness(&window, now)
+                } else {
+                    Ok(())
+                };
                 changed = false;
-                if let Err(e) = show_border(&window, &layout) {
+                brightness = now;
+                if let Err(e) = done {
                     log::error!("Failed to draw the border: {}", e);
                 }
             }
-            let wait = if arrows_shown { POINTER_CHECK } else { SCREEN_CHECK };
             *control_flow = ControlFlow::WaitUntil(Instant::now() + wait);
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn border_pulses_with_few_steps() {
+        let (mut at, mut levels) = (Duration::ZERO, vec![]);
+        while at < PULSE {
+            let (level, left) = pulse(at);
+            assert!(left > Duration::ZERO);
+            levels.push(level);
+            at += left;
+        }
+        assert_eq!(at, PULSE);
+        assert_eq!(levels, [115, 150, 185, 220, 255, 220, 185, 150, 115, 80]);
+        assert_eq!(pulse(PULSE).0, 115);
+    }
 }
