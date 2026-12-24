@@ -779,6 +779,9 @@ pub async fn start_server(is_server: bool, no_server: bool) {
                     std::thread::spawn(|| start_server(false, true));
                 } else {
                     log::info!("try start server");
+                    // In case both processes were ended during a session, by the task manager for example.
+                    #[cfg(windows)]
+                    crate::whiteboard::restore_pointer();
                     std::thread::spawn(|| start_server(true, false));
                 }
             }

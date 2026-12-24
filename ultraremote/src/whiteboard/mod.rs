@@ -14,6 +14,8 @@ mod win_linux;
 
 #[cfg(target_os = "windows")]
 use windows::create_event_loop;
+#[cfg(target_os = "windows")]
+pub use windows::restore_pointer;
 #[cfg(target_os = "macos")]
 use macos::create_event_loop;
 #[cfg(target_os = "linux")]

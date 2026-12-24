@@ -16,9 +16,12 @@ This folder is a modified copy of [RustDesk](https://github.com/rustdesk/rustdes
 - The About page, the "Powered by" line and the file details. RustDesk's website, pricing, download and privacy
   links are gone; Website opens this project, and the server tip opens Settings > Network.
 - The names of the program's own files: `libultraremote.dll`, `RuntimeBroker_ultraremote.exe`.
-- While someone controls this PC, its screen shows their blue arrow and a glowing blue border. The border can be
+- While someone controls this PC, its mouse pointer is a blue arrow and a blue border glows around its screens. The border can be
   switched off here (Settings > General, "Show a glowing border while connected") and on the phone.
   (`src/whiteboard`, `src/server/connection.rs`; the messages have our own field `screen_border` = 1001.)
+- Settings leave out what Ultra Remote doesn't use: accounts, the printer page, Telegram, RDP sharing, rendering and
+  connection methods, port forwarding, WebSocket, insecure TLS, Disable UDP. Some still appear while they are on, to
+  turn them off. (`flutter/lib/desktop/pages/desktop_setting_page.dart`)
 - Removed, because we don't use them: RustDesk's documents, its build and issue settings for GitHub, its banners,
   and the packaging for F-Droid, Flatpak and AppImage. Git's history has them.
 

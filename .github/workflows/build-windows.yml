@@ -45,10 +45,20 @@ jobs:
         with:
           channel: stable
           flutter-version: "3.22.3"
+      - id: generator
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-expand
+            ~/.cargo/bin/flutter_rust_bridge_codegen
+          key: bridge-generator-1.0.95-1.80.1-rust${{ env.RUST_VERSION }}
       - name: Install bridge generator
+        if: steps.generator.outputs.cache-hit != 'true'
         run: |
           cargo install cargo-expand --version 1.0.95 --locked
           cargo install flutter_rust_bridge_codegen --version 1.80.1 --features "uuid" --locked
+      - name: Get Flutter packages
+        run: |
           sed -i -e 's/extended_text: 14.0.0/extended_text: 13.0.0/g' flutter/pubspec.yaml
           git apply --directory=ultraremote .github/patches/flutter_3.22_bridge_pubspec.lock.diff
           cd flutter && flutter pub get --enforce-lockfile

@@ -10,6 +10,7 @@ use hbb_common::{
 };
 use lazy_static::lazy_static;
 use std::sync::RwLock;
+#[cfg(not(target_os = "windows"))]
 use std::time::{Duration, Instant};
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
@@ -22,10 +23,11 @@ lazy_static! {
         RwLock::new(None);
 }
 
+#[cfg(not(target_os = "windows"))]
 const RIPPLE_DURATION: Duration = Duration::from_millis(500);
 #[cfg(target_os = "macos")]
 type RippleFloat = f64;
-#[cfg(any(target_os = "windows", target_os = "linux"))]
+#[cfg(target_os = "linux")]
 type RippleFloat = f32;
 
 #[cfg(target_os = "linux")]
@@ -144,12 +146,14 @@ pub(super) fn argb_to_rgba(argb: u32) -> (u8, u8, u8, u8) {
     )
 }
 
+#[cfg(not(target_os = "windows"))]
 pub(super) struct Ripple {
     pub x: RippleFloat,
     pub y: RippleFloat,
     pub start_time: Instant,
 }
 
+#[cfg(not(target_os = "windows"))]
 impl Ripple {
     #[inline]
     pub fn retain_active(ripples: &mut Vec<Ripple>) {
@@ -160,11 +164,11 @@ impl Ripple {
         let elapsed = self.start_time.elapsed();
         #[cfg(target_os = "macos")]
         let progress = (elapsed.as_secs_f64() / RIPPLE_DURATION.as_secs_f64()).min(1.0);
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(target_os = "linux")]
         let progress = (elapsed.as_secs_f32() / RIPPLE_DURATION.as_secs_f32()).min(1.0);
         #[cfg(target_os = "macos")]
         let radius = 25.0 * progress;
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        #[cfg(target_os = "linux")]
         let radius = 45.0 * progress;
         let alpha = 1.0 - progress;
         (radius, alpha)

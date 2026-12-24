@@ -1,19 +1,14 @@
-//! What someone at this PC sees while it is controlled: a blue arrow where the other side points, and a
-//! glowing border around every screen. Drawn in one click-through window that screen capture leaves out,
-//! so the other side sees neither.
+//! What someone at this PC sees while it is controlled: a blue arrow as the mouse pointer, and a glowing
+//! border around every screen.
 //!
-//! It is up for the whole session, so it draws only when something changed, and then only that part.
+//! The arrow is Windows' own pointer in our look. Windows keeps its pointer out of captured pictures, so the
+//! other side doesn't see a second arrow. The border is a click-through window. It does show in the other
+//! side's picture: some Windows versions hide a window that is left out of captures from everyone.
 
-use super::{
-    server::{Ripple, EVENT_PROXY},
-    Cursor, CustomEvent,
-};
-use hbb_common::{anyhow::anyhow, log, ResultType};
-use softbuffer::{Context, Rect, Surface};
+use super::{server::EVENT_PROXY, CustomEvent};
+use hbb_common::{log, ResultType};
 use std::{
-    collections::HashMap,
-    num::NonZeroU32,
-    sync::Arc,
+    io::Error,
     time::{Duration, Instant},
 };
 use tao::{
@@ -23,29 +18,47 @@ use tao::{
     platform::windows::{WindowBuilderExtWindows, WindowExtWindows},
     window::{Window, WindowBuilder},
 };
-use tiny_skia::{
-    FillRule, LineJoin, Paint, Path, PathBuilder, PixmapMut, Stroke, Transform,
-};
+use tiny_skia::{FillRule, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform};
 
 /// How far the border's glow reaches into the screen, in pixels at 100% scaling.
 const GLOW: f32 = 18.0;
 const LINE: f32 = 3.0;
 const BLUE: (u8, u8, u8) = (30, 136, 255);
 const LIGHT: (u8, u8, u8) = (170, 222, 255);
-const FRAME: Duration = Duration::from_millis(16);
-/// How often to see who moved the real pointer last.
-const POINTER_CHECK: Duration = Duration::from_millis(50);
+/// How often to see who moved the pointer last.
+const POINTER_CHECK: Duration = Duration::from_millis(100);
+/// A move this long after the other side's last one was made at this PC.
+const OWN_MOVE: Duration = Duration::from_millis(500);
 /// How often to see whether the screens changed.
 const SCREEN_CHECK: Duration = Duration::from_millis(1000);
 
 mod win32 {
     #[repr(C)]
-    #[derive(Default)]
+    #[derive(Default, Clone, Copy, PartialEq)]
     pub struct Point {
         pub x: i32,
         pub y: i32,
     }
-    pub const WDA_EXCLUDEFROMCAPTURE: u32 = 0x11;
+    #[repr(C)]
+    pub struct Size {
+        pub width: i32,
+        pub height: i32,
+    }
+    #[repr(C)]
+    pub struct IconInfo {
+        pub is_icon: i32,
+        pub hot_x: u32,
+        pub hot_y: u32,
+        pub mask: isize,
+        pub colour: isize,
+    }
+    /// The arrow, the text bar, the link hand and the arrow with a wait sign. The others, such as those for
+    /// changing a window's size, still tell something and stay.
+    pub const POINTERS: [u32; 4] = [32512, 32513, 32649, 32650];
+    pub const SPI_SETCURSORS: u32 = 0x57;
+    /// Use the picture's opacity (the 1), with nothing taken off (the ff).
+    pub const BLEND: u32 = 0x01ff_0000;
+    pub const ULW_ALPHA: u32 = 2;
     pub const HWND_TOPMOST: isize = -1;
     /// Keep size and place, don't activate, don't send the window to other windows' owners.
     pub const SWP_FLAGS: u32 = 0x0001 | 0x0002 | 0x0010 | 0x0200;
@@ -61,49 +74,144 @@ mod win32 {
         pub fn SetWindowLongPtrW(hwnd: isize, index: i32, value: isize) -> isize;
         pub fn ShowWindow(hwnd: isize, how: i32) -> i32;
         pub fn GetCursorPos(point: *mut Point) -> i32;
-        pub fn SetWindowDisplayAffinity(hwnd: isize, affinity: u32) -> i32;
+        /// Shows a picture with its own opacity in a layered window.
+        pub fn UpdateLayeredWindow(
+            hwnd: isize, screen: isize, place: *const Point, size: *const Size, picture: isize, from: *const Point,
+            key: u32, blend: *const u32, flags: u32,
+        ) -> i32;
+        pub fn CreateIconIndirect(info: *const IconInfo) -> isize;
+        /// Takes the pointer over and destroys it.
+        pub fn SetSystemCursor(pointer: isize, id: u32) -> i32;
+        pub fn SystemParametersInfoW(action: u32, value: u32, data: isize, flags: u32) -> i32;
         pub fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
     }
-    #[link(name = "Magnification")]
+    /// BITMAPINFOHEADER
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct BitmapInfo {
+        pub size: u32,
+        pub width: i32,
+        pub height: i32,
+        pub planes: u16,
+        pub bits: u16,
+        pub rest: [u32; 6],
+    }
+    #[link(name = "gdi32")]
     extern "system" {
-        pub fn MagInitialize() -> i32;
-        pub fn MagUninitialize() -> i32;
-        pub fn MagShowSystemCursor(show: i32) -> i32;
+        pub fn CreateDIBSection(dc: isize, info: *const BitmapInfo, usage: u32, bits: *mut *mut u8, section: isize, offset: u32) -> isize;
+        pub fn CreateBitmap(width: i32, height: i32, planes: u32, bits: u32, data: *const u8) -> isize;
+        pub fn DeleteObject(object: isize) -> i32;
+        pub fn CreateCompatibleDC(dc: isize) -> isize;
+        pub fn DeleteDC(dc: isize) -> i32;
+        pub fn SelectObject(dc: isize, object: isize) -> isize;
     }
 }
 
-/// Hides Windows' own pointer while it is exactly under the blue arrow. Windows shows it again by itself
-/// when this program ends, however it ends.
-struct SystemPointer {
-    usable: bool,
-    hidden: bool,
+/// Gives this PC its own pointers back, the way they are set in Windows.
+pub fn restore_pointer() {
+    if crate::platform::is_root() {
+        return; // it would take those of the system's account
+    }
+    unsafe {
+        win32::SystemParametersInfoW(win32::SPI_SETCURSORS, 0, 0, 0);
+    }
 }
 
-impl SystemPointer {
-    fn new() -> Self {
-        Self {
-            usable: unsafe { win32::MagInitialize() } != 0,
-            hidden: false,
+/// Windows' pointer, blue while the other side moves it.
+#[derive(Default)]
+struct Pointer {
+    blue: bool,
+}
+
+impl Pointer {
+    fn set(&mut self, blue: bool, scale: f32) {
+        if blue == self.blue {
+            return;
         }
-    }
-
-    fn hide(&mut self, hide: bool) {
-        if self.usable && hide != self.hidden {
-            if unsafe { win32::MagShowSystemCursor(!hide as i32) } != 0 {
-                self.hidden = hide;
-            } else {
-                self.usable = false;
+        self.blue = blue;
+        if !blue {
+            restore_pointer();
+        } else if let Some((image, tip)) = arrow_image(scale) {
+            for id in win32::POINTERS {
+                if !set_pointer(&image, tip, id) {
+                    log::error!("Failed to set pointer {}: {}", id, Error::last_os_error());
+                }
             }
         }
     }
 }
 
-impl Drop for SystemPointer {
+impl Drop for Pointer {
     fn drop(&mut self) {
-        self.hide(false);
-        unsafe {
-            win32::MagUninitialize();
-        }
+        self.set(false, 1.0);
+    }
+}
+
+/// A bitmap that keeps the opacity, from the top down, and its pixels.
+fn new_bitmap(width: i32, height: i32) -> Option<(isize, *mut u32)> {
+    let header = win32::BitmapInfo {
+        size: std::mem::size_of::<win32::BitmapInfo>() as u32,
+        width,
+        height: -height,
+        planes: 1,
+        bits: 32,
+        ..Default::default()
+    };
+    let mut bits = std::ptr::null_mut();
+    let bitmap = unsafe { win32::CreateDIBSection(0, &header, 0, &mut bits, 0, 0) };
+    (bitmap != 0 && !bits.is_null()).then_some((bitmap, bits as *mut u32))
+}
+
+/// Puts the border into the window. Windows keeps it there, so this is needed again only for other screens.
+fn show_border(window: &Window, layout: &Layout) -> Result<(), Error> {
+    let (w, h) = (layout.width as i32, layout.height as i32);
+    let (bitmap, bits) = new_bitmap(w, h).ok_or_else(Error::last_os_error)?;
+    unsafe {
+        paint_border(std::slice::from_raw_parts_mut(bits, (w * h) as usize), w as usize, &layout.screens);
+        let dc = win32::CreateCompatibleDC(0);
+        let before = win32::SelectObject(dc, bitmap);
+        let place = win32::Point { x: layout.x, y: layout.y };
+        let size = win32::Size { width: w, height: h };
+        let done = win32::UpdateLayeredWindow(
+            window.hwnd() as isize, 0, &place, &size, dc, &win32::Point::default(), 0, &win32::BLEND, win32::ULW_ALPHA,
+        );
+        let result = if done != 0 { Ok(()) } else { Err(Error::last_os_error()) };
+        win32::SelectObject(dc, before);
+        win32::DeleteDC(dc);
+        win32::DeleteObject(bitmap);
+        result
+    }
+}
+
+fn set_pointer(image: &Pixmap, tip: u32, id: u32) -> bool {
+    // Windows wants blue first and colours that aren't multiplied by the opacity.
+    let colours: Vec<u8> = image
+        .pixels()
+        .iter()
+        .flat_map(|p| {
+            let c = p.demultiply();
+            [c.blue(), c.green(), c.red(), c.alpha()]
+        })
+        .collect();
+    let (w, h) = (image.width() as i32, image.height() as i32);
+    // The older black and white part. With opacity in the colours it isn't used, but it has to be there.
+    let mask = vec![0xffu8; ((w + 15) / 16 * 2 * h) as usize];
+    let Some((colour, bits)) = new_bitmap(w, h) else {
+        return false;
+    };
+    unsafe {
+        std::ptr::copy_nonoverlapping(colours.as_ptr(), bits as *mut u8, colours.len());
+        let info = win32::IconInfo {
+            is_icon: 0,
+            hot_x: tip,
+            hot_y: tip,
+            mask: win32::CreateBitmap(w, h, 1, 1, mask.as_ptr()),
+            colour,
+        };
+        let pointer = win32::CreateIconIndirect(&info);
+        win32::DeleteObject(info.mask);
+        win32::DeleteObject(info.colour);
+        pointer != 0 && win32::SetSystemCursor(pointer, id) != 0
     }
 }
 
@@ -114,27 +222,6 @@ struct Area {
     top: i32,
     right: i32,
     bottom: i32,
-}
-
-impl Area {
-    fn around(x: f32, y: f32, left: f32, top: f32, right: f32, bottom: f32) -> Self {
-        Self {
-            left: (x - left).floor() as i32,
-            top: (y - top).floor() as i32,
-            right: (x + right).ceil() as i32,
-            bottom: (y + bottom).ceil() as i32,
-        }
-    }
-
-    fn within(self, width: i32, height: i32) -> Option<Self> {
-        let a = Self {
-            left: self.left.clamp(0, width),
-            top: self.top.clamp(0, height),
-            right: self.right.clamp(0, width),
-            bottom: self.bottom.clamp(0, height),
-        };
-        (a.left < a.right && a.top < a.bottom).then_some(a)
-    }
 }
 
 struct Screen {
@@ -220,23 +307,18 @@ fn border(distance: f32, scale: f32) -> u32 {
     }
 }
 
-/// Puts the border, or nothing, in [area].
-fn paint_border(buffer: &mut [u32], width: usize, area: Area, screens: &[Screen], shown: bool) {
-    for y in area.top..area.bottom {
-        let row = y as usize * width;
-        buffer[row + area.left as usize..row + area.right as usize].fill(0);
-    }
-    if !shown {
-        return;
-    }
+/// Puts the border around every screen, and nothing elsewhere.
+fn paint_border(buffer: &mut [u32], width: usize, screens: &[Screen]) {
+    buffer.fill(0);
+    let height = (buffer.len() / width) as i32;
     for screen in screens {
         let s = screen.area;
         let reach = ((LINE + GLOW) * screen.scale).ceil() as i32;
-        // The first and last colour belong to the pixels at the edges.
+        // The first colour belongs to the pixels at the edges.
         let colours: Vec<u32> = (0..reach).map(|d| border(d as f32, screen.scale)).collect();
-        for y in area.top.max(s.top)..area.bottom.min(s.bottom) {
+        for y in s.top.max(0)..s.bottom.min(height) {
             let vertical = (y - s.top).min(s.bottom - 1 - y);
-            for x in area.left.max(s.left)..area.right.min(s.right) {
+            for x in s.left.max(0)..s.right.min(width as i32) {
                 let d = vertical.min(x - s.left).min(s.right - 1 - x);
                 if d < reach {
                     buffer[y as usize * width + x as usize] = colours[d as usize];
@@ -258,48 +340,30 @@ fn arrow(x: f32, y: f32, size: f32) -> Option<Path> {
 
 fn paint((r, g, b): (u8, u8, u8), opacity: u8) -> Paint<'static> {
     let mut paint = Paint::default();
-    // tiny-skia writes red first, Windows wants blue first.
-    paint.set_color_rgba8(b, g, r, opacity);
+    paint.set_color_rgba8(r, g, b, opacity);
     paint.anti_alias = true;
     paint
 }
 
-fn arrow_size(scale: f32) -> f32 {
-    1.6 * scale
-}
-
-fn arrow_area(cursor: &Cursor, scale: f32) -> Area {
-    let size = arrow_size(scale);
-    let glow = 9.0 * size;
-    Area::around(cursor.x, cursor.y, glow, glow, 13.0 * size + glow, 20.0 * size + glow)
-}
-
-fn draw_arrow(pixmap: &mut PixmapMut, cursor: &Cursor, scale: f32) {
-    let size = arrow_size(scale);
-    let Some(path) = arrow(cursor.x, cursor.y, size) else {
-        return;
-    };
+/// The glowing arrow, and how far its tip is from the left and the top.
+fn arrow_image(scale: f32) -> Option<(Pixmap, u32)> {
+    let size = 1.6 * scale;
+    let tip = (8.0 * size).ceil();
+    let side = (tip * 2.0 + 20.0 * size).ceil() as u32;
+    let mut image = Pixmap::new(side, side)?;
+    let path = arrow(tip, tip, size)?;
     let mut line = Stroke {
         line_join: LineJoin::Round,
         ..Default::default()
     };
     for (wide, opacity) in [(15.0, 14), (12.0, 18), (9.0, 26), (6.5, 40), (4.0, 80)] {
         line.width = wide * size;
-        pixmap.stroke_path(&path, &paint(BLUE, opacity), &line, Transform::identity(), None);
+        image.stroke_path(&path, &paint(BLUE, opacity), &line, Transform::identity(), None);
     }
-    pixmap.fill_path(&path, &paint(BLUE, 255), FillRule::Winding, Transform::identity(), None);
+    image.fill_path(&path, &paint(BLUE, 255), FillRule::Winding, Transform::identity(), None);
     line.width = 1.3 * size;
-    pixmap.stroke_path(&path, &paint(LIGHT, 255), &line, Transform::identity(), None);
-}
-
-fn draw_ripple(pixmap: &mut PixmapMut, ripple: &Ripple) {
-    let (radius, alpha) = ripple.get_radius_alpha();
-    let mut circle = PathBuilder::new();
-    circle.push_circle(ripple.x, ripple.y, radius);
-    if let Some(path) = circle.finish() {
-        let paint = paint(BLUE, (alpha * 128.0) as u8);
-        pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
-    }
+    image.stroke_path(&path, &paint(LIGHT, 255), &line, Transform::identity(), None);
+    Some((image, tip as u32))
 }
 
 fn keep_on_top(window: &Window) {
@@ -310,36 +374,22 @@ fn keep_on_top(window: &Window) {
 
 pub(super) fn create_event_loop() -> ResultType<()> {
     let event_loop = EventLoopBuilder::<(String, CustomEvent)>::with_user_event().build();
-    let window = Arc::new(
-        WindowBuilder::new()
-            .with_title("Ultra Remote border")
-            .with_transparent(true)
-            .with_always_on_top(true)
-            .with_skip_taskbar(true)
-            .with_decorations(false)
-            .with_focused(false)
-            .with_visible(false)
-            .with_inner_size(PhysicalSize::new(1, 1))
-            .build::<(String, CustomEvent)>(&event_loop)?,
-    );
+    let window = WindowBuilder::new()
+        .with_title("Ultra Remote border")
+        .with_always_on_top(true)
+        .with_skip_taskbar(true)
+        .with_decorations(false)
+        .with_focused(false)
+        .with_visible(false)
+        .with_inner_size(PhysicalSize::new(1, 1))
+        .build::<(String, CustomEvent)>(&event_loop)?;
+    // Also makes it a layered window, which `UpdateLayeredWindow` needs.
     window.set_ignore_cursor_events(true)?;
     unsafe {
         let hwnd = window.hwnd() as isize;
         let style = win32::GetWindowLongPtrW(hwnd, win32::GWL_EXSTYLE);
         win32::SetWindowLongPtrW(hwnd, win32::GWL_EXSTYLE, style | win32::WS_EX_NOACTIVATE);
     }
-    if unsafe { win32::SetWindowDisplayAffinity(window.hwnd() as isize, win32::WDA_EXCLUDEFROMCAPTURE) } == 0 {
-        log::warn!("The border can't be left out of the captured picture");
-    }
-
-    let context = Context::new(window.clone()).map_err(|e| {
-        log::error!("Failed to create context: {}", e);
-        anyhow!(e.to_string())
-    })?;
-    let mut surface = Surface::new(&context, window.clone()).map_err(|e| {
-        log::error!("Failed to create surface: {}", e);
-        anyhow!(e.to_string())
-    })?;
 
     let proxy = event_loop.create_proxy();
     EVENT_PROXY.write().unwrap().replace(proxy);
@@ -358,56 +408,41 @@ pub(super) fn create_event_loop() -> ResultType<()> {
     };
     place(&window, &layout);
 
-    let mut ripples: Vec<Ripple> = Vec::new();
-    let mut cursors: HashMap<String, Cursor> = HashMap::new();
     let mut border_shown = false;
     let mut visible = false;
-    let mut arrows_shown = true;
-    // What was drawn over the border last time.
-    let mut covered: Vec<Area> = Vec::new();
-    let mut all_again = true;
+    let mut arrows_shown = false;
     let mut changed = true;
-    let mut pointer = SystemPointer::new();
-    let mut last_draw = Instant::now() - FRAME;
+    let mut pointer = Pointer::default();
+    let mut place_before = win32::Point::default();
+    // When the other side moved last.
+    let mut moved = Instant::now();
     let mut last_screen_check = Instant::now();
 
     event_loop.run(move |event, _, control_flow| match event {
         Event::WindowEvent { event, .. } => match event {
             WindowEvent::CloseRequested => *control_flow = ControlFlow::Exit,
-            WindowEvent::Resized(_) => {
-                all_again = true;
-                changed = true;
-            }
             _ => {}
         },
-        Event::UserEvent((k, evt)) => match evt {
-            CustomEvent::Cursor(mut cursor) => {
-                cursor.x -= layout.x as f32;
-                cursor.y -= layout.y as f32;
-                if cursor.btns != 0 {
-                    ripples.push(Ripple {
-                        x: cursor.x,
-                        y: cursor.y,
-                        start_time: Instant::now(),
-                    });
+        Event::UserEvent((_, evt)) => match evt {
+            CustomEvent::Cursor(cursor) => {
+                moved = Instant::now();
+                if arrows_shown {
+                    let (x, y) = (cursor.x - layout.x as f32, cursor.y - layout.y as f32);
+                    pointer.set(true, layout.scale_at(x, y));
                 }
-                cursors.insert(k, cursor);
-                changed = true;
             }
-            CustomEvent::Clear => {
-                cursors.remove(&k);
-                changed = true;
-            }
+            CustomEvent::Clear => {}
             CustomEvent::Show { border, arrows } => {
-                if (border, arrows) != (border_shown, arrows_shown) {
-                    all_again = true;
-                    changed = true;
-                    border_shown = border;
+                changed |= border != border_shown;
+                border_shown = border;
+                if arrows != arrows_shown {
                     arrows_shown = arrows;
+                    moved = Instant::now();
+                    pointer.set(arrows, layout.screens.first().map_or(1.0, |s| s.scale));
                 }
             }
             CustomEvent::Exit => {
-                pointer.hide(false);
+                pointer.set(false, 1.0);
                 *control_flow = ControlFlow::Exit;
             }
         },
@@ -421,111 +456,41 @@ pub(super) fn create_event_loop() -> ResultType<()> {
                 if !now.same(&layout) {
                     layout = now;
                     place(&window, &layout);
-                    // Their places were on the old screens.
-                    cursors.clear();
-                    all_again = true;
                     changed = true;
                 } else if visible {
                     keep_on_top(&window);
                 }
             }
 
-            // Someone at the PC who moves the mouse gets Windows' own pointer back.
+            // Someone at the PC who moves the mouse gets the usual pointer back.
             let mut at = win32::Point::default();
-            let read = unsafe { win32::GetCursorPos(&mut at) } != 0;
-            let (x, y) = ((at.x - layout.x) as f32, (at.y - layout.y) as f32);
-            pointer.hide(
-                read && arrows_shown
-                    && cursors.values().any(|c| (c.x - x).abs() <= 3.0 && (c.y - y).abs() <= 3.0),
-            );
+            if unsafe { win32::GetCursorPos(&mut at) } != 0 && at != place_before {
+                place_before = at;
+                if moved.elapsed() > OWN_MOVE {
+                    pointer.set(false, 1.0);
+                }
+            }
 
-            // With nothing to show the window goes away, so that it can't slow down a game or a film.
-            let wanted = border_shown || (arrows_shown && !cursors.is_empty());
-            if wanted != visible {
-                visible = wanted;
-                all_again = true;
+            // Without a border the window goes away, so that it can't slow down a game or a film.
+            if border_shown != visible {
+                visible = border_shown;
                 changed = true;
-                let how = if wanted { win32::SW_SHOWNOACTIVATE } else { win32::SW_HIDE };
+                let how = if visible { win32::SW_SHOWNOACTIVATE } else { win32::SW_HIDE };
                 unsafe {
                     win32::ShowWindow(window.hwnd() as isize, how);
                 }
-                if wanted {
+                if visible {
                     keep_on_top(&window);
                 }
             }
-
-            changed |= !ripples.is_empty();
-            if changed && last_draw.elapsed() >= FRAME {
-                last_draw = Instant::now();
+            if changed && visible {
                 changed = false;
-                Ripple::retain_active(&mut ripples);
-                let mut now = Vec::new();
-                if arrows_shown {
-                    now.extend(ripples.iter().map(|r| Area::around(r.x, r.y, 47.0, 47.0, 47.0, 47.0)));
-                    now.extend(cursors.values().map(|c| arrow_area(c, layout.scale_at(c.x, c.y))));
-                }
-                let mut draw = || -> Result<(), String> {
-                    let size = window.inner_size();
-                    let (Some(width), Some(height)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
-                    else {
-                        return Ok(());
-                    };
-                    surface.resize(width, height).map_err(|e| e.to_string())?;
-                    let mut buffer = surface.buffer_mut().map_err(|e| e.to_string())?;
-                    let (w, h) = (size.width as i32, size.height as i32);
-                    let areas: Vec<Area> = if all_again || buffer.age() != 1 {
-                        vec![Area { left: 0, top: 0, right: w, bottom: h }]
-                    } else {
-                        covered.iter().chain(&now).filter_map(|a| a.within(w, h)).collect()
-                    };
-                    for area in &areas {
-                        paint_border(&mut buffer, w as usize, *area, &layout.screens, border_shown);
-                    }
-                    if arrows_shown {
-                        let mut pixmap =
-                            PixmapMut::from_bytes(bytemuck::cast_slice_mut(&mut buffer), size.width, size.height)
-                                .ok_or("no pixmap")?;
-                        for ripple in &ripples {
-                            draw_ripple(&mut pixmap, ripple);
-                        }
-                        for cursor in cursors.values() {
-                            draw_arrow(&mut pixmap, cursor, layout.scale_at(cursor.x, cursor.y));
-                        }
-                    }
-                    let damage: Vec<Rect> = areas
-                        .iter()
-                        .filter_map(|a| {
-                            Some(Rect {
-                                x: a.left as u32,
-                                y: a.top as u32,
-                                width: NonZeroU32::new((a.right - a.left) as u32)?,
-                                height: NonZeroU32::new((a.bottom - a.top) as u32)?,
-                            })
-                        })
-                        .collect();
-                    buffer.present_with_damage(&damage).map_err(|e| e.to_string())
-                };
-                match draw() {
-                    Ok(()) => {
-                        covered = now;
-                        all_again = false;
-                    }
-                    Err(e) => log::error!("Failed to draw the border: {}", e),
+                if let Err(e) = show_border(&window, &layout) {
+                    log::error!("Failed to draw the border: {}", e);
                 }
             }
-            let wait = if changed || !ripples.is_empty() {
-                FRAME
-            } else if cursors.is_empty() {
-                SCREEN_CHECK
-            } else {
-                POINTER_CHECK
-            };
+            let wait = if arrows_shown { POINTER_CHECK } else { SCREEN_CHECK };
             *control_flow = ControlFlow::WaitUntil(Instant::now() + wait);
-        }
-        Event::RedrawRequested(_) => {
-            // Windows lost what was there.
-            all_again = true;
-            changed = true;
         }
         _ => {}
     });

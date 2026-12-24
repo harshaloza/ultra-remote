@@ -298,6 +298,7 @@ async fn start_whiteboard_() -> ResultType<()> {
                         let show = Data::Whiteboard(("".to_string(), CustomEvent::Show { border, arrows }));
                         if let Err(e) = stream.send(&show).await {
                             log::warn!("The border program has ended: {}", e);
+                            super::restore_pointer(); // it had no chance to
                             break;
                         }
                         shown = now;
