@@ -99,7 +99,6 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
             serverHost = code.host
             serverKey = code.key
         }
-        tell("Ready. Now type the password shown on the PC.")
     }
 
     fun forgetPassword(partnerId: String) {

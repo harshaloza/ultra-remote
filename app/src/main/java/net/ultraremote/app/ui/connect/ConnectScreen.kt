@@ -201,8 +201,16 @@ fun ConnectScreen(
     var otherServer by remember { mutableStateOf<SetupCode?>(null) }
 
     fun use(code: SetupCode) {
+        // A saved password only goes by itself to a PC on the server it was used with.
+        val sameServer = ConnectionManager.serverSet && !vm.needsQuestion(code)
         vm.useServer(code)
-        typePassword(code.partnerId)
+        if (sameServer && vm.canLock.value && code.partnerId in vm.locked.value) {
+            vm.onPartnerIdChange(code.partnerId)
+            unlock(code.partnerId)
+        } else {
+            vm.tell("Ready. Now type the password shown on the PC.")
+            typePassword(code.partnerId)
+        }
     }
 
     if (scanning) {
