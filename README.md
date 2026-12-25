@@ -25,11 +25,11 @@
 See your PC's screen on your phone, control it by touch or with a real keyboard and mouse, and move files, text and sound between the two. Everything runs through **your own server**, so Ultra Remote needs no account and no subscription.
 
 <p align="center">
-  <img src="Docs/Images/setup.png" width="155" alt="First start: add your server by scanning the PC's code">
-  <img src="Docs/Images/connect.png" width="155" alt="Connect screen with a list of PCs">
-  <img src="Docs/Images/floating-button.png" width="155" alt="Floating button opened to its choices during a session">
-  <img src="Docs/Images/shortcuts.png" width="155" alt="Panel with Windows shortcuts">
-  <img src="Docs/Images/menu.png" width="155" alt="Session menu">
+  <img src="Docs/Images/setup.png" width="18%" alt="First start: add your server by scanning the PC's code">
+  <img src="Docs/Images/connect.png" width="18%" alt="Connect screen with a list of PCs">
+  <img src="Docs/Images/floating-button.png" width="18%" alt="Floating button opened to its choices during a session">
+  <img src="Docs/Images/shortcuts.png" width="18%" alt="Panel with Windows shortcuts">
+  <img src="Docs/Images/menu.png" width="18%" alt="Session menu">
 </p>
 
 ## Installation
