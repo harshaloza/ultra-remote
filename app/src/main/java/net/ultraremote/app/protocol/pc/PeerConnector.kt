@@ -4,6 +4,7 @@ import android.util.Base64
 import net.ultraremote.app.domain.model.SessionState
 import net.ultraremote.app.domain.model.TransportKind
 import net.ultraremote.app.proto.IdPk
+import net.ultraremote.app.transport.NotLetIn
 import net.ultraremote.app.transport.P2pTransport
 import net.ultraremote.app.transport.Transport
 import net.ultraremote.app.transport.WebAddress
@@ -12,7 +13,12 @@ import net.ultraremote.app.transport.WebAddress
 class UntrustedPc(message: String) : Exception(message)
 
 /** Finds a PC through the ID server and opens a channel to it: directly on the same network, else by relay. */
-class PeerConnector(private val rendezvousHost: String, private val key: String, private val web: WebAddress? = null) {
+class PeerConnector(
+    private val rendezvousHost: String,
+    private val key: String,
+    private val web: WebAddress? = null,
+    private val findRoute: (String, WebAddress?) -> ServerRoute = { host, web -> ServerRoute.find(host, web) },
+) {
 
     class Opened(val transport: Transport, val peerSignPk: ByteArray, val kind: TransportKind)
 
@@ -21,11 +27,13 @@ class PeerConnector(private val rendezvousHost: String, private val key: String,
         if (rendezvousHost.isBlank()) throw UntrustedPc("Add your server in Settings first.")
         if (key.isBlank()) throw UntrustedPc("Add your server's key in Settings first.")
         stage(SessionState.RESOLVING, TransportKind.NONE, "Finding the PC…")
-        val route = ServerRoute.find(rendezvousHost, web)
+        val route = findRoute(rendezvousHost, web)
         val rendezvous = RendezvousClient(route, licenceKey = key)
         val punch = try {
             rendezvous.open()
             rendezvous.requestPunchHole(peerId)
+        } catch (e: NotLetIn) {
+            throw e
         } catch (e: Exception) {
             error("Can't reach the server. Check your internet connection. (${e.message})")
         } finally {
@@ -76,6 +84,8 @@ class PeerConnector(private val rendezvousHost: String, private val key: String,
                 licenceKey = key,
                 preCoordinatedUuid = uuid,
             )
+        } catch (e: NotLetIn) {
+            throw e
         } catch (e: Exception) {
             error("Couldn't connect through the server: ${e.message}")
         }

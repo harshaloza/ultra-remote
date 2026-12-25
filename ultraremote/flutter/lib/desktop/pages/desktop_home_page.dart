@@ -216,7 +216,9 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                         ).marginOnly(top: 5),
                         Row(children: [
                           _buildIdAction(context, 'Set up a phone',
-                              Icons.qr_code_2, showPhoneSetupCode),
+                              Icons.qr_code_2,
+                              () => showPhoneSetupCode(
+                                  changePassword: setPasswordDialog)),
                           buildPopupMenu(context),
                         ])
                       ],

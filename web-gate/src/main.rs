@@ -4,15 +4,19 @@
 //!
 //! A phone starts with 37 bytes: `URG1`, `i` (ID server) or `r` (relay), and the 32-byte secret from
 //! the PC's setup code. With the right secret it gets one `K` back and is connected through;
-//! everything else is closed without an answer. The secret is never printed after it was made.
+//! everything else is closed without an answer. The secret is never printed.
+//!
+//! When the secret's file changes, the phones with the old secret are out: also those that are
+//! connected at that moment.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::process::exit;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,9 +25,22 @@ const HELLO: usize = 37;
 const MAX_WAITING: usize = 64;
 const HELLO_TIME: Duration = Duration::from_secs(5);
 const MAX_INSIDE: usize = 64;
+const LOOK_EVERY: Duration = Duration::from_millis(500);
+/// A side that takes nothing for this long is gone.
+const STUCK: Duration = Duration::from_secs(30);
+
+type Secret = [u8; 32];
+
+/// Who may come in, and who is. One lock for both, so nobody slips in while the secret changes.
+struct Guests {
+    /// None while there is no usable secret: then nobody may.
+    secret: Option<Secret>,
+    phones: HashMap<u64, (TcpStream, Arc<AtomicBool>)>,
+    next: u64,
+}
 
 struct Gate {
-    secret: [u8; 32],
+    guests: Mutex<Guests>,
     id_server: SocketAddr,
     relay: SocketAddr,
     waiting: AtomicUsize,
@@ -47,6 +64,20 @@ impl<'a> Place<'a> {
 impl Drop for Place<'_> {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// A phone that is in, until this is dropped.
+struct Guest<'a> {
+    gate: &'a Gate,
+    number: u64,
+    /// Set when the connection is over, for whatever reason.
+    over: Arc<AtomicBool>,
+}
+
+impl Drop for Guest<'_> {
+    fn drop(&mut self) {
+        self.gate.guests().phones.remove(&self.number);
     }
 }
 
@@ -76,14 +107,82 @@ fn read_hello(phone: &mut TcpStream) -> io::Result<[u8; HELLO]> {
 }
 
 impl Gate {
-    fn target(&self, hello: &[u8; HELLO]) -> Option<SocketAddr> {
-        let right = same(&hello[5..], &self.secret);
+    fn new(secret: Secret, id_server: SocketAddr, relay: SocketAddr) -> Self {
+        Gate {
+            guests: Mutex::new(Guests {
+                secret: Some(secret),
+                phones: HashMap::new(),
+                next: 0,
+            }),
+            id_server,
+            relay,
+            waiting: AtomicUsize::new(0),
+            inside: AtomicUsize::new(0),
+        }
+    }
+
+    fn guests(&self) -> MutexGuard<'_, Guests> {
+        self.guests.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn let_in(
+        &self,
+        hello: &[u8; HELLO],
+        phone: &TcpStream,
+    ) -> io::Result<Option<(SocketAddr, Guest<'_>)>> {
         let target = match &hello[..5] {
-            b"URG1i" => Some(self.id_server),
-            b"URG1r" => Some(self.relay),
-            _ => None,
+            b"URG1i" => self.id_server,
+            b"URG1r" => self.relay,
+            _ => return Ok(None),
         };
-        target.filter(|_| right)
+        let mut guests = self.guests();
+        if !guests.secret.is_some_and(|s| same(&hello[5..], &s)) {
+            return Ok(None);
+        }
+        let number = guests.next;
+        guests.next += 1;
+        let over = Arc::new(AtomicBool::new(false));
+        guests
+            .phones
+            .insert(number, (phone.try_clone()?, over.clone()));
+        Ok(Some((
+            target,
+            Guest {
+                gate: self,
+                number,
+                over,
+            },
+        )))
+    }
+
+    /// Everyone who came in with another secret is put out at once.
+    fn change_secret(&self, new: Option<Secret>) {
+        let mut guests = self.guests();
+        if guests.secret == new {
+            return;
+        }
+        guests.secret = new;
+        for (_, (phone, over)) in guests.phones.drain() {
+            over.store(true, Ordering::SeqCst);
+            phone.shutdown(Shutdown::Both).ok();
+        }
+    }
+
+    /// Follows the secret's file. A file that can't be read twice in a row lets nobody in; once
+    /// may only mean that it is being replaced.
+    fn watch(&self, file: &Path) -> ! {
+        let mut failed = false;
+        loop {
+            thread::sleep(LOOK_EVERY);
+            match read_secret(file) {
+                Ok(secret) => {
+                    failed = false;
+                    self.change_secret(Some(secret));
+                }
+                Err(_) if failed => self.change_secret(None),
+                Err(_) => failed = true,
+            }
+        }
     }
 
     fn serve(&self, mut phone: TcpStream) -> io::Result<()> {
@@ -93,7 +192,7 @@ impl Gate {
             };
             read_hello(&mut phone)?
         };
-        let Some(target) = self.target(&hello) else {
+        let Some((target, guest)) = self.let_in(&hello, &phone)? else {
             return Ok(());
         };
         let Some(_place) = Place::take(&self.inside, MAX_INSIDE) else {
@@ -102,25 +201,69 @@ impl Gate {
         let server = TcpStream::connect_timeout(&target, Duration::from_secs(5))?;
         server.set_nodelay(true)?;
         phone.set_nodelay(true)?;
+        server.set_write_timeout(Some(STUCK))?;
+        phone.set_write_timeout(Some(STUCK))?;
         phone.write_all(b"K")?;
         let (from_phone, to_server) = (phone.try_clone()?, server.try_clone()?);
-        let up = thread::spawn(move || pass_on(from_phone, to_server));
-        pass_on(server, phone);
+        let over = guest.over.clone();
+        let up = thread::spawn(move || pass_on(from_phone, to_server, &over));
+        pass_on(server, phone, &guest.over);
         up.join().ok();
         Ok(())
     }
 }
 
-/// Until one side ends; then both connections end.
-fn pass_on(mut from: TcpStream, mut to: TcpStream) {
+/// Until one side ends, or the phone is put out; then both connections end.
+fn pass_on(mut from: TcpStream, mut to: TcpStream, over: &AtomicBool) {
     let mut buffer = [0; 64 * 1024];
-    while let Ok(n) = from.read(&mut buffer) {
-        if n == 0 || to.write_all(&buffer[..n]).is_err() {
+    while wait_for_data(&from, over) {
+        let Ok(n) = from.read(&mut buffer) else { break };
+        if n == 0 || over.load(Ordering::SeqCst) || to.write_all(&buffer[..n]).is_err() {
             break;
         }
     }
+    over.store(true, Ordering::SeqCst);
     from.shutdown(Shutdown::Both).ok();
     to.shutdown(Shutdown::Both).ok();
+}
+
+/// False when it is over. On Windows a read that waits isn't ended by a shutdown on this side, so
+/// a phone that keeps its line open would hold its place; and a read with a time limit may lose
+/// data there. So this waits first, and reads when there is something.
+#[cfg(windows)]
+fn wait_for_data(from: &TcpStream, over: &AtomicBool) -> bool {
+    use std::os::windows::io::AsRawSocket;
+
+    #[repr(C)]
+    struct PollFd {
+        socket: usize,
+        events: i16,
+        happened: i16,
+    }
+    #[link(name = "ws2_32")]
+    extern "system" {
+        fn WSAPoll(sockets: *mut PollFd, count: u32, milliseconds: i32) -> i32;
+    }
+    const DATA: i16 = 0x0300; // POLLIN
+
+    while !over.load(Ordering::SeqCst) {
+        let mut one = PollFd {
+            socket: from.as_raw_socket() as usize,
+            events: DATA,
+            happened: 0,
+        };
+        // SAFETY: one valid entry, and the socket is open as long as `from` is.
+        if unsafe { WSAPoll(&mut one, 1, 250) } != 0 {
+            return true; // data, the end or a failure: the read tells
+        }
+    }
+    false
+}
+
+/// Elsewhere a shutdown ends a read that waits.
+#[cfg(not(windows))]
+fn wait_for_data(_: &TcpStream, over: &AtomicBool) -> bool {
+    !over.load(Ordering::SeqCst)
 }
 
 fn run(listener: TcpListener, gate: Arc<Gate>) {
@@ -146,7 +289,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn from_hex(text: &str) -> Option<[u8; 32]> {
+fn from_hex(text: &str) -> Option<Secret> {
     if text.len() != 64 || !text.is_ascii() {
         return None;
     }
@@ -157,12 +300,14 @@ fn from_hex(text: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
-/// Reads the secret, or makes it the first time. Deleting the file shuts out every phone.
-fn secret(file: &Path) -> io::Result<[u8; 32]> {
-    match fs::read_to_string(file) {
-        Ok(text) => from_hex(text.trim()).ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidData, "the secret's file is damaged")
-        }),
+fn read_secret(file: &Path) -> io::Result<Secret> {
+    from_hex(fs::read_to_string(file)?.trim())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "the secret's file is damaged"))
+}
+
+/// Reads the secret, or makes it the first time.
+fn secret(file: &Path) -> io::Result<Secret> {
+    match read_secret(file) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let mut new = [0; 32];
             getrandom::getrandom(&mut new)
@@ -174,7 +319,7 @@ fn secret(file: &Path) -> io::Result<[u8; 32]> {
             out.write_all(hex(&new).as_bytes())?;
             Ok(new)
         }
-        Err(e) => Err(e),
+        other => other,
     }
 }
 
@@ -208,16 +353,10 @@ fn main() {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
         .unwrap_or_else(|e| stop(&format!("port {port}: {e}")));
     println!("Ready on 127.0.0.1:{port}");
-    run(
-        listener,
-        Arc::new(Gate {
-            secret,
-            id_server,
-            relay,
-            waiting: AtomicUsize::new(0),
-            inside: AtomicUsize::new(0),
-        }),
-    );
+    let gate = Arc::new(Gate::new(secret, id_server, relay));
+    let watched = gate.clone();
+    thread::spawn(move || watched.watch(&file));
+    run(listener, gate);
 }
 
 fn stop(why: &str) -> ! {
@@ -251,13 +390,7 @@ mod tests {
     fn gate() -> (SocketAddr, Arc<Gate>) {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = l.local_addr().unwrap();
-        let gate = Arc::new(Gate {
-            secret: SECRET,
-            id_server: echo(b"id"),
-            relay: echo(b"re"),
-            waiting: AtomicUsize::new(0),
-            inside: AtomicUsize::new(0),
-        });
+        let gate = Arc::new(Gate::new(SECRET, echo(b"id"), echo(b"re")));
         let g = gate.clone();
         thread::spawn(move || run(l, g));
         (addr, gate)
@@ -337,8 +470,73 @@ mod tests {
         s.read_exact(&mut got).unwrap();
         assert!(got[3..] == data[..]);
         drop(s);
-        thread::sleep(Duration::from_millis(500));
-        assert_eq!(gate.inside.load(Ordering::SeqCst), 0);
+        assert!(gets_empty(&gate));
+    }
+
+    /// A phone that is in, and has heard the server's name.
+    fn guest(addr: SocketAddr, secret: &[u8]) -> TcpStream {
+        let mut s = TcpStream::connect(addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(8))).unwrap();
+        s.write_all(&hello(b"URG1r", secret)).unwrap();
+        let mut got = [0; 3];
+        s.read_exact(&mut got).unwrap();
+        s
+    }
+
+    fn gets_empty(gate: &Gate) -> bool {
+        let end = Instant::now() + Duration::from_secs(3);
+        while gate.inside.load(Ordering::SeqCst) > 0 && Instant::now() < end {
+            thread::sleep(Duration::from_millis(50));
+        }
+        gate.inside.load(Ordering::SeqCst) == 0
+    }
+
+    /// Put out, and not only silent.
+    fn is_out(phone: &mut TcpStream) -> bool {
+        match phone.read(&mut [0; 1]) {
+            Ok(n) => n == 0,
+            Err(e) => !matches!(
+                e.kind(),
+                io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+            ),
+        }
+    }
+
+    #[test]
+    fn a_new_secret_in_the_file_puts_the_old_phones_out() {
+        let (addr, gate) = gate();
+        let file = std::env::temp_dir().join(format!("gate-watch-{}", std::process::id()));
+        fs::write(&file, hex(&SECRET)).unwrap();
+        let (g, f) = (gate.clone(), file.clone());
+        thread::spawn(move || g.watch(&f));
+
+        // The same secret changes nothing.
+        let mut old = guest(addr, &SECRET);
+        thread::sleep(LOOK_EVERY * 3);
+        old.write_all(b"x").unwrap();
+        old.read_exact(&mut [0; 1]).unwrap();
+
+        let new = [9; 32];
+        fs::write(&file, hex(&new)).unwrap();
+        assert!(is_out(&mut old));
+        assert_eq!(answer(addr, &hello(b"URG1i", &SECRET), 1), b"");
+        let mut kept = guest(addr, &new);
+
+        // Without a usable file nobody gets in, or stays in.
+        fs::remove_file(&file).unwrap();
+        assert!(is_out(&mut kept));
+        assert_eq!(answer(addr, &hello(b"URG1i", &new), 1), b"");
+
+        // And it goes on when there is one again.
+        fs::write(&file, hex(&new)).unwrap();
+        thread::sleep(LOOK_EVERY * 3);
+        drop(guest(addr, &new));
+
+        // The ones put out kept their lines open; still they hold no place.
+        assert!(gets_empty(&gate));
+        assert!(gate.guests().phones.is_empty());
+        drop((old, kept));
+        fs::remove_file(&file).unwrap();
     }
 
     #[test]

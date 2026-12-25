@@ -1,6 +1,7 @@
 package net.ultraremote.app
 
 import net.ultraremote.app.protocol.pc.ServerRoute
+import net.ultraremote.app.transport.NotLetIn
 import net.ultraremote.app.transport.WebAddress
 import net.ultraremote.app.transport.WebTransport
 import org.junit.Assert.assertArrayEquals
@@ -9,7 +10,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
 import javax.net.ssl.SSLException
@@ -50,9 +50,20 @@ class WebRouteTest {
         assertArrayEquals("URG1r".toByteArray() + bytes, hellos[1])
     }
 
+    /** A refusal can come as a normal end or as a broken connection. */
     @Test fun aClosedGateSaysWhatToDo() {
-        val problem = assertThrows(IOException::class.java) { route(gate(ByteArray(0)).first).idServer().use { it.receiveFrame() } }
-        assertTrue(problem.message!!.contains("Scan the PC's code again"))
+        for (abruptly in listOf(false, true)) {
+            val server = ServerSocket(0, 5, InetAddress.getByName("localhost"))
+            thread(isDaemon = true) {
+                server.accept().run {
+                    getInputStream().readNBytes(37)
+                    if (abruptly) setSoLinger(true, 0)
+                    close()
+                }
+            }
+            val problem = assertThrows(NotLetIn::class.java) { route(server.localPort).idServer().use { it.receiveFrame() } }
+            assertTrue(problem.message!!.contains("Scan a new code on the PC"))
+        }
     }
 
     /** This test's gate speaks no TLS, as a stranger on the way might. The secret must not be sent. */

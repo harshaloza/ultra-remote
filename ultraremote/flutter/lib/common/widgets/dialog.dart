@@ -1,10 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show InternetAddress;
+import 'dart:io' show FileSystemException, InternetAddress;
 
 import 'package:bot_toast/bot_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/common/web_gate.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -1896,14 +1897,91 @@ void changeBot({Function()? callback}) async {
 /// PC's ID, a pass that lets one phone in once, and the server's web address if
 /// there is one (web-gate/ in this repository). This PC's password is never in
 /// it. The phone app reads the code in SetupCode.kt.
-void showPhoneSetupCode() {
+void showPhoneSetupCode({required VoidCallback changePassword}) async {
+  final gateFile = (await bind.mainGetOption(key: 'web-gate-file')).trim();
   gFFI.dialogManager.show((setState, close, context) {
     return CustomAlertDialog(
       title: Text(translate('Set up a phone')),
       content: _PhoneSetupCode(onUsed: close),
-      actions: [dialogButton('Close', onPressed: close)],
+      actions: [
+        if (gateFile.isNotEmpty)
+          dialogButton('Lost a phone?', isOutline: true, onPressed: () {
+            close();
+            _showShutOutPhones(WebGate(gateFile), changePassword);
+          }),
+        dialogButton('Close', onPressed: close)
+      ],
       onSubmit: close,
       onCancel: close,
+    );
+  });
+}
+
+/// Makes a new secret for the web gate, so that no phone gets in over the
+/// internet until it has scanned a new code.
+void _showShutOutPhones(WebGate gate, VoidCallback changePassword) {
+  var busy = false;
+  GateChange? result;
+  String? problem;
+  gFFI.dialogManager.show((setState, close, context) {
+    shutOut() async {
+      setState(() {
+        busy = true;
+        problem = null;
+      });
+      try {
+        const key = 'web-gate-secret';
+        final old = (await bind.mainGetOption(key: key)).trim();
+        final fresh = WebGate.newSecret();
+        await gate.write(fresh);
+        await bind.mainSetOption(key: key, value: fresh);
+        result = await gate.check(old: old, fresh: fresh);
+      } on FileSystemException catch (e) {
+        problem = '${translate('shut_out_failed_tip')} (${e.message})';
+      }
+      busy = false;
+      setState(() {});
+    }
+
+    newCode() {
+      close();
+      showPhoneSetupCode(changePassword: changePassword);
+    }
+
+    final done = result == GateChange.done;
+    final failed = problem ??
+        {
+          GateChange.oldStillWorks: translate('shut_out_old_gate_tip'),
+          GateChange.noAnswer: translate('shut_out_no_gate_tip'),
+        }[result];
+    return CustomAlertDialog(
+      title: Text(translate(done ? 'Phones are shut out' : 'Shut out phones')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(translate(done ? 'shut_out_done_tip' : 'shut_out_tip')),
+          if (busy) const LinearProgressIndicator().marginOnly(top: 16),
+          if (failed != null)
+            Text(failed, style: const TextStyle(color: Colors.red))
+                .marginOnly(top: 16),
+        ],
+      ),
+      actions: done
+          ? [
+              dialogButton('Change Password', isOutline: true, onPressed: () {
+                close();
+                changePassword();
+              }),
+              dialogButton('New code', onPressed: newCode),
+            ]
+          : [
+              dialogButton('Cancel',
+                  isOutline: true, onPressed: busy ? null : close),
+              dialogButton('Shut out phones',
+                  onPressed: busy ? null : shutOut),
+            ],
+      onCancel: busy ? null : close,
     );
   });
 }

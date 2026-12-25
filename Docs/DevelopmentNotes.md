@@ -548,3 +548,14 @@ Checked: tests, the simulated PC, and a pretend mouse and keyboard on the sessio
 - The setup code has two new parts, `web` and `gate`, from the PC options `web-address` and `web-gate-secret`. Apps before 0.8.0 ignore them.
 - To the PC, every phone that comes through the gate has the address 127.0.0.1, so they share the limit on wrong passwords.
 - Checked on one PC (2026-12-25): app code, real gate, real servers, and the first message of the PC's encrypted handshake; the TLS check against a good and three bad certificates. Through the real Funnel address, out to the internet and back to the same PC: valid certificate, a wrong secret closed, the right one let in after 1.1 s, 3.7 Mbit/s towards the phone and 4.4 back, 300 ms round trip. With the finished build (2026-12-25, 15:31): the user connected with a Galaxy A55 without Tailscale on the phone; the PC logged a session of 39 s after Tailscale had lost the phone.
+
+## 0.9.0: shutting out a lost phone
+
+All phones share the web gate's secret. **Lost a phone?** in the PC's setup code window makes a new one, writes it into the gate's file (option `web-gate-file`; only a file that already holds a secret is replaced), stores it for the next setup codes, and then asks the gate itself: the new secret must get in, the old one must not.
+
+- The gate looks at its file twice a second. A new secret cuts off the connections made with the old one. A file that is missing or damaged twice in a row lets nobody in.
+- On Windows a waiting read isn't ended by a shutdown on the same side. A phone that kept its line open would have held one of the gate's 64 places, before this change too. The gate now waits with `WSAPoll` and drops such a phone.
+- The phone says that the PC doesn't let it in, instead of "Check your internet connection". From outside, an old secret and a gate that doesn't run look the same, so the message names both.
+- This closes only the way over the internet. Tailscale, the Wi-Fi and the PC's password are the user's to change, and the window says so.
+
+Checked (2026-12-25): the gate's tests, also with a phone that keeps its line open; the button's logic against the real gate program (a connected phone was out after 0.5 s); the phone's message with a wrong secret through the public address. Not checked yet: the button in the finished PC program, and a real phone being shut out.

@@ -3,6 +3,7 @@ package net.ultraremote.app.transport
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 
@@ -25,6 +26,9 @@ data class WebAddress(val address: String, val secret: String) {
             WebAddress(address, secret).takeIf { address.length <= 253 && ADDRESS.matches(address) && SECRET.matches(secret) && it.port <= 65535 }
     }
 }
+
+/** The gate closed the door: this phone's secret is an old one, or nobody is behind the address. The two look the same from outside. */
+class NotLetIn : IOException("The PC doesn't let this phone in over the internet. Scan a new code on the PC. If you just did, check that its web gate is running.")
 
 /** A connection to the user's own server through the web gate: inside TLS, so any network that allows web pages allows it. */
 class WebTransport(private val secure: (Socket, WebAddress) -> Socket = ::tls) : TcpTransport() {
@@ -51,7 +55,12 @@ class WebTransport(private val secure: (Socket, WebAddress) -> Socket = ::tls) :
     /** The gate says `K` before anything else; not waiting for it earlier saves a round trip. */
     override fun receiveFrame(): ByteArray? {
         if (!letIn) {
-            if (readRaw() != 'K'.code) throw IOException("The PC's web address didn't let this phone in. Scan the PC's code again.")
+            val answer = try {
+                readRaw()
+            } catch (e: SocketException) {
+                throw NotLetIn() // closed so soon that what this phone already sent was refused
+            }
+            if (answer != 'K'.code) throw NotLetIn()
             letIn = true
         }
         return super.receiveFrame()
