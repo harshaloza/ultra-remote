@@ -2679,11 +2679,11 @@ pub fn main_get_common(key: String) -> String {
         };
         #[cfg(not(target_os = "linux"))]
         return String::new();
-    } else if key == "new-setup-pass" {
-        return match crate::ipc::get_config("new-setup-pass") {
-            Ok(pass) => pass.unwrap_or_default(),
+    } else if key == "new-setup-pass" || key == "setup-pass-open" {
+        return match crate::ipc::get_config(&key) {
+            Ok(value) => value.unwrap_or_default(),
             Err(err) => {
-                log::error!("No pass for the setup code: {err}");
+                log::error!("No answer to {key}: {err}");
                 String::new()
             }
         };

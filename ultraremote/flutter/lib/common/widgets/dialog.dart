@@ -1899,7 +1899,7 @@ void showPhoneSetupCode() {
   gFFI.dialogManager.show((setState, close, context) {
     return CustomAlertDialog(
       title: Text(translate('Set up a phone')),
-      content: const _PhoneSetupCode(),
+      content: _PhoneSetupCode(onUsed: close),
       actions: [dialogButton('Close', onPressed: close)],
       onSubmit: close,
       onCancel: close,
@@ -1908,7 +1908,9 @@ void showPhoneSetupCode() {
 }
 
 class _PhoneSetupCode extends StatefulWidget {
-  const _PhoneSetupCode();
+  /// A phone has just come in with the code.
+  final VoidCallback onUsed;
+  const _PhoneSetupCode({required this.onUsed});
 
   @override
   State<_PhoneSetupCode> createState() => _PhoneSetupCodeState();
@@ -1963,9 +1965,16 @@ class _PhoneSetupCodeState extends State<_PhoneSetupCode> {
     });
     _timer?.cancel();
     if (_hasPass) {
-      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (timer) async {
         if (_left <= Duration.zero) timer.cancel();
         setState(() {});
+        if (!timer.isActive) return;
+        final open = await bind.mainGetCommon(key: 'setup-pass-open');
+        // In the last second it may just have run out.
+        if (!mounted || !timer.isActive || open != 'false') return;
+        if (_left < const Duration(seconds: 1)) return;
+        timer.cancel();
+        widget.onUsed();
       });
     }
   }

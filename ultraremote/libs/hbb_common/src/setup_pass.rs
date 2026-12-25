@@ -28,6 +28,12 @@ fn renew_for(value: String, life: Duration) {
     });
 }
 
+/// Whether a phone could still use the pass. The code's window closes when it is gone early.
+pub fn is_open() -> bool {
+    let pass = PASS.lock().unwrap();
+    pass.as_ref().map_or(false, |p| p.until > Instant::now())
+}
+
 /// Gives the pass out if it is still valid and `is_right` accepts it. After that it is gone.
 pub fn take_if(is_right: impl FnOnce(&str) -> bool) -> Option<String> {
     let mut pass = PASS.lock().unwrap();
@@ -49,10 +55,13 @@ mod test {
     #[test]
     fn works_once_and_for_a_short_time() {
         assert_eq!(take_if(|_| true), None);
+        assert!(!is_open());
 
         renew("a".to_owned());
         assert_eq!(take_if(|p| p == "wrong"), None);
+        assert!(is_open());
         assert_eq!(take_if(|p| p == "a"), Some("a".to_owned()));
+        assert!(!is_open());
         assert_eq!(take_if(|p| p == "a"), None);
 
         renew("a".to_owned());
@@ -61,6 +70,7 @@ mod test {
         assert_eq!(take_if(|p| p == "b"), Some("b".to_owned()));
 
         renew_for("c".to_owned(), Duration::ZERO);
+        assert!(!is_open());
         assert_eq!(take_if(|_| true), None);
         assert!(PASS.lock().unwrap().is_none());
     }
