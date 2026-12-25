@@ -27,6 +27,8 @@ This folder is a modified copy of [RustDesk](https://github.com/rustdesk/rustdes
   releases, the remote printer's page and drivers, the older window toolkit, and the Android, iOS, macOS, Linux and web
   apps with their packaging. Without a server the program says so; with a server but without its key it refuses to
   connect, instead of going on unencrypted.
+- **Setup code**: a code symbol beside the ID shows a QR code that sets up a phone with the server and this PC's ID,
+  never the password.
 
 ## What was deliberately kept
 
@@ -37,4 +39,3 @@ This folder is a modified copy of [RustDesk](https://github.com/rustdesk/rustdes
 - The addresses the build downloads its parts from
 
 Ultra Remote is not made, endorsed or supported by RustDesk or Purslane Tech Pte. Ltd.
-- 2026-12-25: a code symbol beside the ID shows a QR code that sets up a phone with the server and this PC's ID (`dialog.dart`, `desktop_home_page.dart`).
