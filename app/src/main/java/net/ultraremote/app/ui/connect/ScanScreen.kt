@@ -116,10 +116,16 @@ fun ScanView(problem: String?, wrong: String?, onPicture: () -> Unit, onAllow: (
             Box(Modifier.align(Alignment.Center).size(side).border(3.dp, Color.White, MaterialTheme.shapes.large))
         }
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp)) {
-            FilledIconButton(
-                onClick = onClose,
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Black.copy(alpha = 0.7f), contentColor = Color.White),
-            ) { Icon(Icons.Filled.Close, contentDescription = "Stop scanning") }
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                FilledIconButton(
+                    onClick = onClose,
+                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Black.copy(alpha = 0.7f), contentColor = Color.White),
+                ) { Icon(Icons.Filled.Close, contentDescription = "Stop scanning") }
+                FilledTonalButton(onClick = onPicture, shape = MaterialTheme.shapes.medium) {
+                    Icon(Icons.Filled.Image, contentDescription = null, Modifier.size(20.dp))
+                    Text("Use a picture", Modifier.padding(start = 8.dp))
+                }
+            }
             if (problem != null) {
                 Column(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -139,11 +145,6 @@ fun ScanView(problem: String?, wrong: String?, onPicture: () -> Unit, onAllow: (
                     modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 420.dp).semantics { liveRegion = LiveRegionMode.Polite }
                         .background(Color.Black.copy(alpha = 0.7f), MaterialTheme.shapes.medium).padding(horizontal = 16.dp, vertical = 12.dp),
                 )
-            }
-            Spacer(Modifier.height(12.dp))
-            FilledTonalButton(onClick = onPicture, shape = MaterialTheme.shapes.medium, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Icon(Icons.Filled.Image, contentDescription = null, Modifier.size(20.dp))
-                Text("Use a picture", Modifier.padding(start = 8.dp))
             }
         }
     }
