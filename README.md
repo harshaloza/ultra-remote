@@ -31,12 +31,13 @@ See your PC's screen on your phone, control it by touch or with a real keyboard 
 
 ## Installation
 
-**Requirements** — an Android phone with Android 8.0 or later, and a 64-bit Windows 10 or 11 PC.
+**Requirements** — an Android phone with Android 8.0 or later, a 64-bit Windows 10 or 11 PC, and your own server, which can run on that PC.
 
 1. Open the [latest release](https://github.com/harshaloza/ultra-remote/releases/latest) and download the `.exe` on your PC and the `.apk` on your phone.
 2. Start the program on the PC. It shows the PC's **ID** and a **one-time password**.
 3. Install the app on the phone. Android asks you to allow installing from your browser or file app.
-4. Enter the ID and password in the app and tap **Connect**.
+4. Enter the address and key of [your own server](Docs/UserGuide.md#your-own-server) on both: **Settings > Network** on the PC, **Settings > Server** on the phone.
+5. Enter the ID and password in the app and tap **Connect**.
 
 The Windows program is unsigned, so Windows may display a publisher warning. Each release includes SHA-256 checksums.
 

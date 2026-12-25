@@ -528,3 +528,4 @@ Checked: tests, the simulated PC, and a pretend mouse and keyboard on the sessio
 - Both programs only know the user's own server. The public server, accounts, address book, the old updater, the printer and the other platforms are gone; see `ultraremote/CHANGES.md`. The parts above that mention the public server describe older versions.
 - A phone that still had the public server saved starts without one and shows "Add your server". A server without a key isn't used, on either side.
 - `ultraremote/build.py` is gone; the few commands it ran are in `.github/workflows/build-windows.yml`.
+- Checked (2026-12-25): both installed over the versions before, which kept the PC's ID, the phone's PCs and the fingerprint password; the server saw the PC; a session on Wi-Fi through the user's server was verified, encrypted and showed picture and sound. Not checked: mobile data with this build, and the hidden pointer in a session.
