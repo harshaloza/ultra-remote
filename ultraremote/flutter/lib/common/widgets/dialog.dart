@@ -1892,6 +1892,50 @@ void changeBot({Function()? callback}) async {
   });
 }
 
+/// Shows the code that sets up a phone: the user's server, its public key and
+/// this PC's ID. The password is never in it. The phone app reads it in
+/// SetupCode.kt.
+void showPhoneSetupCode() async {
+  var host = (await bind.mainGetOption(key: 'custom-rendezvous-server')).trim();
+  // The phone always uses the standard port.
+  if (host.endsWith(':21116')) host = host.substring(0, host.length - 6);
+  final key = (await bind.mainGetOption(key: 'key')).trim();
+  final id = (await bind.mainGetMyId()).trim();
+  final ready = host.isNotEmpty && key.isNotEmpty && id.isNotEmpty;
+  final code = 'ultraremote:setup?v=1&id=${Uri.encodeQueryComponent(id)}'
+      '&host=${Uri.encodeQueryComponent(host)}'
+      '&key=${Uri.encodeQueryComponent(key)}';
+  gFFI.dialogManager.show((setState, close, context) {
+    return CustomAlertDialog(
+      title: Text(translate('Set up a phone')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(translate(ready ? 'phone_setup_tip' : 'phone_setup_no_server_tip')),
+          if (ready)
+            Container(
+              color: Colors.white,
+              margin: const EdgeInsets.only(top: 16),
+              padding: const EdgeInsets.all(12),
+              width: 244,
+              height: 244,
+              child: QrImageView(
+                backgroundColor: Colors.white,
+                data: code,
+                version: QrVersions.auto,
+                size: 220,
+                gapless: true,
+              ),
+            ),
+        ],
+      ),
+      actions: [dialogButton('Close', onPressed: close)],
+      onSubmit: close,
+      onCancel: close,
+    );
+  });
+}
+
 void change2fa({Function()? callback}) async {
   if (bind.mainHasValid2FaSync()) {
     try {

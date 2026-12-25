@@ -21,6 +21,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
+import '../../common/widgets/dialog.dart';
 import '../widgets/button.dart';
 
 class DesktopHomePage extends StatefulWidget {
@@ -213,7 +214,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                                   ?.color
                                   ?.withOpacity(0.5)),
                         ).marginOnly(top: 5),
-                        buildPopupMenu(context)
+                        Row(children: [
+                          _buildIdAction(context, 'Set up a phone',
+                              Icons.qr_code_2, showPhoneSetupCode),
+                          buildPopupMenu(context),
+                        ])
                       ],
                     ),
                   ),
@@ -246,13 +251,17 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  Widget buildPopupMenu(BuildContext context) {
+  Widget buildPopupMenu(BuildContext context) => _buildIdAction(context,
+      'Settings', Icons.more_vert_outlined, DesktopTabPage.onAddSetting);
+
+  Widget _buildIdAction(
+      BuildContext context, String name, IconData icon, VoidCallback onTap) {
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
     RxBool hover = false.obs;
     return InkWell(
-      onTap: DesktopTabPage.onAddSetting,
+      onTap: onTap,
       child: Tooltip(
-        message: translate('Settings'),
+        message: translate(name),
         child: Obx(
           () => CircleAvatar(
             radius: 15,
@@ -260,7 +269,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 ? Theme.of(context).scaffoldBackgroundColor
                 : Theme.of(context).colorScheme.background,
             child: Icon(
-              Icons.more_vert_outlined,
+              icon,
               size: 20,
               color: hover.value ? textColor : textColor?.withOpacity(0.5),
             ),

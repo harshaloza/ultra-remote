@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -58,6 +59,7 @@ import net.ultraremote.app.lock.askFingerprint
 import net.ultraremote.app.update.AppUpdater
 import net.ultraremote.app.update.UpdateState
 import net.ultraremote.app.connection.ConnectionManager
+import net.ultraremote.app.connection.SetupCode
 import net.ultraremote.app.wake.WakeAddress
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -66,6 +68,7 @@ fun ConnectScreen(
     onConnect: (partnerId: String) -> Unit,
     onOpenSettings: () -> Unit,
     vm: ConnectViewModel = viewModel(),
+    scanner: @Composable (onCode: (SetupCode) -> Unit, onClose: () -> Unit) -> Unit = { onCode, onClose -> ScanScreen(onCode, onClose) },
     /** The PC whose home screen icon was tapped. */
     tapped: String? = null,
     onTappedDone: () -> Unit = {},
@@ -192,6 +195,41 @@ fun ConnectScreen(
         }
     }
 
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    var scanned by remember { mutableStateOf<SetupCode?>(null) }
+    /** A scanned code that names another server than the one in use. */
+    var otherServer by remember { mutableStateOf<SetupCode?>(null) }
+
+    fun use(code: SetupCode) {
+        vm.useServer(code)
+        typePassword(code.partnerId)
+    }
+
+    if (scanning) {
+        scanner({ scanned = it; scanning = false }, { scanning = false })
+        return
+    }
+    LaunchedEffect(scanned) {
+        val code = scanned ?: return@LaunchedEffect
+        withFrameNanos {} // the password field has to be on the screen again before it can get the cursor
+        if (vm.needsQuestion(code)) otherServer = code else use(code)
+        scanned = null
+    }
+    otherServer?.let { code ->
+        AlertDialog(
+            onDismissRequest = { otherServer = null },
+            title = { Text("Use another server?") },
+            text = {
+                Text(
+                    "This code belongs to the server ${code.host}. The phone now uses ${ConnectionManager.rendezvousHost}.\n\n" +
+                        "Only change it if the code is from your own PC. PCs on the other server can't be reached after that.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { otherServer = null; use(code) }) { Text("Use it") } },
+            dismissButton = { TextButton(onClick = { otherServer = null }) { Text("Cancel") } },
+        )
+    }
+
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { padding ->
         LazyColumn(
             state = list,
@@ -218,10 +256,10 @@ fun ConnectScreen(
                     Spacer(Modifier.height(20.dp))
                 }
                 if (!ConnectionManager.serverSet) {
-                    NoServerCard(onOpenSettings, Modifier.widthIn(max = MAX_WIDTH))
+                    NoServerCard({ scanning = true }, onOpenSettings, Modifier.widthIn(max = MAX_WIDTH))
                     Spacer(Modifier.height(20.dp))
                 }
-                ConnectForm(partnerId, password, passwordFocus, vm, canLock, canLock && partnerId in locked, save, { save = it }, ::connect)
+                ConnectForm(partnerId, password, passwordFocus, vm, canLock, canLock && partnerId in locked, save, { save = it }, { scanning = true }, ::connect)
                 Spacer(Modifier.height(28.dp))
             }
             item {
@@ -271,14 +309,19 @@ fun ConnectScreen(
 }
 
 @Composable
-private fun NoServerCard(onOpenSettings: () -> Unit, modifier: Modifier) {
+private fun NoServerCard(onScan: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier) {
     Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
-        Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text("Add your server", style = MaterialTheme.typography.titleMedium)
-                Text("This phone and your PC find each other through it.", style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(20.dp)) {
+            Text("Add your server", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "This phone and your PC find each other through it. The PC shows a code with everything in it: click the code symbol beside its ID.",
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
+            )
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(colors = mainButton(), onClick = onScan, shape = MaterialTheme.shapes.medium) { Text("Scan the code") }
+                TextButton(onClick = onOpenSettings, shape = MaterialTheme.shapes.medium) { Text("Type it instead") }
             }
-            Button(colors = mainButton(), onClick = onOpenSettings, shape = MaterialTheme.shapes.medium) { Text("Add") }
         }
     }
 }
@@ -319,6 +362,7 @@ private fun ConnectForm(
     saved: Boolean,
     save: Boolean,
     onSave: (Boolean) -> Unit,
+    onScan: () -> Unit,
     connect: () -> Unit,
 ) {
     var visible by remember { mutableStateOf(false) }
@@ -340,6 +384,7 @@ private fun ConnectForm(
                 onValueChange = vm::onPartnerIdChange,
                 label = { Text("PC's ID") },
                 singleLine = true,
+                trailingIcon = { IconButton(onClick = onScan) { Icon(Icons.Filled.QrCodeScanner, contentDescription = "Scan the PC's code") } },
                 shape = MaterialTheme.shapes.medium,
                 // Not digits only: the PC program lets people choose an ID with letters.
                 keyboardOptions = KeyboardOptions(

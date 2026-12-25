@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.ultraremote.app.connection.ConnectionManager
+import net.ultraremote.app.connection.SetupCode
+import net.ultraremote.app.data.SettingsStore
 import net.ultraremote.app.data.RecentConnectionsStore
 import net.ultraremote.app.domain.model.RecentConnection
 import net.ultraremote.app.lock.PasswordVault
@@ -84,6 +86,20 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
             }
             _locked.value = vault.ids()
         }
+    }
+
+    /** Whether the code would move this phone away from the server it uses now. */
+    fun needsQuestion(code: SetupCode): Boolean =
+        ConnectionManager.serverSet && (ConnectionManager.rendezvousHost != code.host || ConnectionManager.serverKey != code.key)
+
+    fun useServer(code: SetupCode) {
+        ConnectionManager.rendezvousHost = code.host
+        ConnectionManager.serverKey = code.key
+        SettingsStore(getApplication()).run {
+            serverHost = code.host
+            serverKey = code.key
+        }
+        tell("Ready. Now type the password shown on the PC.")
     }
 
     fun forgetPassword(partnerId: String) {

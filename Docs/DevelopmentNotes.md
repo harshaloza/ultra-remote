@@ -529,3 +529,10 @@ Checked: tests, the simulated PC, and a pretend mouse and keyboard on the sessio
 - A phone that still had the public server saved starts without one and shows "Add your server". A server without a key isn't used, on either side.
 - `ultraremote/build.py` is gone; the few commands it ran are in `.github/workflows/build-windows.yml`.
 - Checked (2026-12-25): both installed over the versions before, which kept the PC's ID, the phone's PCs and the fingerprint password; the server saw the PC; a session on Wi-Fi through the user's server was verified, encrypted and showed picture and sound. Not checked: mobile data with this build, and the hidden pointer in a session.
+
+## 0.7.0: setup with a QR code
+
+- The PC program shows `ultraremote:setup?v=1&id=..&host=..&key=..` as a QR code (`showPhoneSetupCode` in `dialog.dart`); the app reads it in `SetupCode.kt`. It holds the server's address, its public key and the PC's ID, never a password.
+- The app doesn't register the link with Android, so a web page can't change the server. A code for another server than the one in use asks first. Codes without a valid 32-byte key are refused.
+- The scanner is `zxing-android-embedded` (Apache 2.0), which works without Google's services. The camera is only asked for when scanning.
+- Not checked yet: scanning a real screen with a real camera.

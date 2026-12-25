@@ -1,0 +1,27 @@
+package net.ultraremote.app.connection
+
+import java.net.URLDecoder
+import java.util.Base64
+
+/**
+ * What the PC program's "Set up a phone" code holds: the user's server and the PC's ID, never a password.
+ * Its text is `ultraremote:setup?v=1&id=..&host=..&key=..`. No link opens the app with it, so only a code the user scans counts.
+ */
+data class SetupCode(val host: String, val key: String, val partnerId: String) {
+    companion object {
+        private const val START = "ultraremote:setup?"
+        private val HOST = Regex("[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?")
+        private val ID = Regex("[A-Za-z0-9_-]{6,32}")
+
+        /** Null for every code that isn't ours, or isn't complete. */
+        fun read(text: String): SetupCode? {
+            if (!text.startsWith(START) || text.length > 1000) return null
+            val parts = runCatching {
+                text.removePrefix(START).split('&').associate { it.substringBefore('=') to URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
+            }.getOrNull() ?: return null
+            val code = SetupCode(parts["host"].orEmpty(), parts["key"].orEmpty(), parts["id"].orEmpty())
+            val rightKey = runCatching { Base64.getDecoder().decode(code.key).size == 32 }.getOrDefault(false)
+            return code.takeIf { parts["v"] == "1" && rightKey && HOST.matches(it.host) && ID.matches(it.partnerId) }
+        }
+    }
+}

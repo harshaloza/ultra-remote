@@ -41,6 +41,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Remote Port", "Remote port"),
         ("Local Port", "Local port"),
         ("Change Local Port", "Change local port"),
+        ("phone_setup_tip", "In Ultra Remote on the phone, tap the code symbol in the ID field and point the camera here. The code holds your server's address and key and this PC's ID. The password is not in it."),
+        ("phone_setup_no_server_tip", "Add your server and its key first, in Settings, Network, ID/Relay server."),
         ("setup_server_tip", "Add your server to start"),
         ("no_server_tip", "No server yet. Add yours in Settings, Network, ID/Relay server."),
         ("no_server_key_tip", "Your server's key is missing. Add it in Settings, Network, ID/Relay server."),

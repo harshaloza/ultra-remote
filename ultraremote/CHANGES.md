@@ -37,3 +37,4 @@ This folder is a modified copy of [RustDesk](https://github.com/rustdesk/rustdes
 - The addresses the build downloads its parts from
 
 Ultra Remote is not made, endorsed or supported by RustDesk or Purslane Tech Pte. Ltd.
+- 2026-12-25: a code symbol beside the ID shows a QR code that sets up a phone with the server and this PC's ID (`dialog.dart`, `desktop_home_page.dart`).
