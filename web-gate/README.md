@@ -12,8 +12,8 @@ The gate is one more door, not a replacement: the PC's password, two-factor code
 
 ## Set up (Windows)
 
-1. Build it with `cargo build --release`, and put the program beside your server programs.
-2. Run it: `ultraremote-web-gate --server <this PC's Tailscale address>`. The first run makes `web-gate.secret` in the current folder. Keep that file private.
+1. Download `ultraremote-web-gate.exe` from the [latest release](https://github.com/harshaloza/ultra-remote/releases/latest), or build it with `cargo build --release`. Put it in a folder beside your server programs.
+2. Run it: `ultraremote-web-gate --server <this PC's Tailscale address>`. The first run makes `web-gate.secret` in the current folder. Keep that file private. The gate has to keep running, so let Windows Task Scheduler start it when you sign in.
 3. Allow HTTPS certificates and Funnel in your Tailscale account. The names of your PC and of your Tailscale network then become public, in the public list of certificates.
 4. Open the address: `tailscale funnel --bg --tls-terminated-tcp=443 tcp://127.0.0.1:21120`
 5. Tell the PC program, as administrator: `UltraRemote.exe --option web-address <pc>.<network>.ts.net` and `UltraRemote.exe --option web-gate-secret <the secret>`
