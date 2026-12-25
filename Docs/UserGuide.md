@@ -102,6 +102,6 @@ Ultra Remote only works with your own server; nothing is filled in.
 
 1. Run the open-source server programs [`hbbs` and `hbbr`](https://github.com/rustdesk/rustdesk-server) on a computer that both devices can reach, for example through a private network such as Tailscale.
 2. On the PC, open **Settings > Network** and enter the server's address and public key.
-3. Set up each phone with a code: on the PC, click the code symbol beside the ID. In the app, tap **Scan the code**, or the code symbol in the ID field. The app then has your server and the PC's ID; you only type the password, which is never in the code. You can also type the address and key in the app under **Settings**. Without the key the app and the PC program refuse to connect.
+3. Set up each phone with a code: on the PC, click the code symbol beside the ID. In the app, tap **Scan the code**, or the code symbol in the ID field. The app then knows your server and connects without a password. A code lets one phone in once and runs out after two minutes; only show it to people you trust. Your PC's password is never in it, so you type that the next time. If the PC is set to accept every connection by a click, the code only holds the server and the ID. You can also type the address and key in the app under **Settings**. Without the key the app and the PC program refuse to connect.
 
 Never share the server's private key (`id_ed25519`).

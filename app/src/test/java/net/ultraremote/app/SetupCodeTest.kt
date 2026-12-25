@@ -12,7 +12,8 @@ class SetupCodeTest {
     private fun code(id: String = "123456789", host: String = "10.0.0.5", k: String = escaped, v: String = "1") =
         SetupCode.read("ultraremote:setup?v=$v&id=$id&host=$host&key=$k")
 
-    @Test fun readsServerKeyAndId() = assertEquals(SetupCode("10.0.0.5", key, "123456789"), code())
+    @Test fun readsServerKeyAndId() = code()!!.run { assertEquals(listOf("10.0.0.5", key, "123456789", ""), listOf(host, this.key, partnerId, pass)) }
+    @Test fun readsThePass() = assertEquals("ab2+x", SetupCode.read("ultraremote:setup?v=1&id=123456789&host=10.0.0.5&key=$escaped&pass=ab2%2Bx")?.pass)
     @Test fun namesAreServersToo() = assertEquals("my-pc.example.net", code(host = "my-pc.example.net")?.host)
     @Test fun idsMayHaveLetters() = assertEquals("office_pc1", code(id = "office_pc1")?.partnerId)
 

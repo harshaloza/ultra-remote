@@ -28,7 +28,7 @@ This folder is a modified copy of [RustDesk](https://github.com/rustdesk/rustdes
   apps with their packaging. Without a server the program says so; with a server but without its key it refuses to
   connect, instead of going on unencrypted.
 - **Setup code**: a code symbol beside the ID shows a QR code that sets up a phone with the server and this PC's ID,
-  never the password.
+  and lets it in once within two minutes (`setup_pass.rs`). The PC's password is never in it.
 
 ## What was deliberately kept
 

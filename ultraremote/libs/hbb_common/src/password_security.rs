@@ -39,6 +39,17 @@ pub fn temporary_password() -> String {
     TEMPORARY_PASSWORD.read().unwrap().clone()
 }
 
+/// A new pass for the "Set up a phone" code, or nothing if somebody at this PC has to accept every
+/// connection. Should only be called in server
+pub fn new_setup_pass() -> String {
+    if approve_mode() == ApproveMode::Click {
+        return String::new();
+    }
+    let pass = Config::get_auto_password(20);
+    crate::setup_pass::renew(pass.clone());
+    pass
+}
+
 fn verification_method() -> VerificationMethod {
     let method = Config::get_option("verification-method");
     if method == "use-temporary-password" {

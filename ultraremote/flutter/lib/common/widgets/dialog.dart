@@ -1892,48 +1892,123 @@ void changeBot({Function()? callback}) async {
   });
 }
 
-/// Shows the code that sets up a phone: the user's server, its public key and
-/// this PC's ID. The password is never in it. The phone app reads it in
-/// SetupCode.kt.
-void showPhoneSetupCode() async {
-  var host = (await bind.mainGetOption(key: 'custom-rendezvous-server')).trim();
-  // The phone always uses the standard port.
-  if (host.endsWith(':21116')) host = host.substring(0, host.length - 6);
-  final key = (await bind.mainGetOption(key: 'key')).trim();
-  final id = (await bind.mainGetMyId()).trim();
-  final ready = host.isNotEmpty && key.isNotEmpty && id.isNotEmpty;
-  final code = 'ultraremote:setup?v=1&id=${Uri.encodeQueryComponent(id)}'
-      '&host=${Uri.encodeQueryComponent(host)}'
-      '&key=${Uri.encodeQueryComponent(key)}';
+/// Shows the code that sets up a phone: the user's server, its public key, this
+/// PC's ID, and a pass that lets one phone in once. This PC's password is never
+/// in it. The phone app reads the code in SetupCode.kt.
+void showPhoneSetupCode() {
   gFFI.dialogManager.show((setState, close, context) {
     return CustomAlertDialog(
       title: Text(translate('Set up a phone')),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(translate(ready ? 'phone_setup_tip' : 'phone_setup_no_server_tip')),
-          if (ready)
-            Container(
-              color: Colors.white,
-              margin: const EdgeInsets.only(top: 16),
-              padding: const EdgeInsets.all(12),
-              width: 244,
-              height: 244,
-              child: QrImageView(
-                backgroundColor: Colors.white,
-                data: code,
-                version: QrVersions.auto,
-                size: 220,
-                gapless: true,
-              ),
-            ),
-        ],
-      ),
+      content: const _PhoneSetupCode(),
       actions: [dialogButton('Close', onPressed: close)],
       onSubmit: close,
       onCancel: close,
     );
   });
+}
+
+class _PhoneSetupCode extends StatefulWidget {
+  const _PhoneSetupCode();
+
+  @override
+  State<_PhoneSetupCode> createState() => _PhoneSetupCodeState();
+}
+
+class _PhoneSetupCodeState extends State<_PhoneSetupCode> {
+  // The same as LIFE in setup_pass.rs.
+  static const _life = Duration(seconds: 120);
+
+  /// Null while loading, empty without a server.
+  String? _code;
+  bool _hasPass = false;
+  final _age = Stopwatch();
+  Timer? _timer;
+
+  Duration get _left => _life - _age.elapsed;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    var host =
+        (await bind.mainGetOption(key: 'custom-rendezvous-server')).trim();
+    // The phone always uses the standard port.
+    if (host.endsWith(':21116')) host = host.substring(0, host.length - 6);
+    final key = (await bind.mainGetOption(key: 'key')).trim();
+    final id = (await bind.mainGetMyId()).trim();
+    final ready = host.isNotEmpty && key.isNotEmpty && id.isNotEmpty;
+    // Started before the pass is made, so that it never seems to last longer.
+    _age
+      ..reset()
+      ..start();
+    final pass = ready ? await bind.mainGetCommon(key: 'new-setup-pass') : '';
+    if (!mounted) return;
+    setState(() {
+      _hasPass = pass.isNotEmpty;
+      _code = !ready
+          ? ''
+          : 'ultraremote:setup?v=1&id=${Uri.encodeQueryComponent(id)}'
+              '&host=${Uri.encodeQueryComponent(host)}'
+              '&key=${Uri.encodeQueryComponent(key)}'
+              '${_hasPass ? '&pass=${Uri.encodeQueryComponent(pass)}' : ''}';
+    });
+    _timer?.cancel();
+    if (_hasPass) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (_left <= Duration.zero) timer.cancel();
+        setState(() {});
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final code = _code;
+    if (code == null) return const SizedBox(height: 244);
+    if (code.isEmpty) return Text(translate('phone_setup_no_server_tip'));
+    final over = _hasPass && _left <= Duration.zero;
+    final left = _left.inSeconds;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(translate('phone_setup_tip')),
+        Container(
+          margin: const EdgeInsets.symmetric(vertical: 16),
+          width: 264,
+          height: 264,
+          child: over
+              ? Center(
+                  child: dialogButton('New code', onPressed: _load),
+                )
+              : Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.all(12),
+                  child: QrImageView(
+                    backgroundColor: Colors.white,
+                    data: code,
+                    version: QrVersions.auto,
+                    size: 240,
+                    gapless: true,
+                  ),
+                ),
+        ),
+        Text(over
+            ? translate('phone_setup_over_tip')
+            : _hasPass
+                ? '${translate('phone_setup_pass_tip')} ${left ~/ 60}:${(left % 60).toString().padLeft(2, '0')}'
+                : translate('phone_setup_password_tip')),
+      ],
+    );
+  }
 }
 
 void change2fa({Function()? callback}) async {

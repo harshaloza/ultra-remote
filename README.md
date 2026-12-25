@@ -36,8 +36,8 @@ See your PC's screen on your phone, control it by touch or with a real keyboard 
 1. Open the [latest release](https://github.com/harshaloza/ultra-remote/releases/latest) and download the `.exe` on your PC and the `.apk` on your phone.
 2. Start the program on the PC. It shows the PC's **ID** and a **one-time password**.
 3. Install the app on the phone. Android asks you to allow installing from your browser or file app.
-4. Enter the address and key of [your own server](Docs/UserGuide.md#your-own-server) on the PC under **Settings > Network**. Then click the code symbol beside the PC's ID and scan the code with the app.
-5. Enter the ID and password in the app and tap **Connect**.
+4. Enter the address and key of [your own server](Docs/UserGuide.md#your-own-server) on the PC under **Settings > Network**. Then click the code symbol beside the PC's ID and scan the code with the app. It connects by itself.
+5. Later, tap the PC in the app and enter its password. You can save the password with your fingerprint.
 
 The Windows program is unsigned, so Windows may display a publisher warning. Each release includes SHA-256 checksums.
 
@@ -62,7 +62,7 @@ Select a feature for detailed instructions.
 | [Screenshots and recording](Docs/UserGuide.md#screenshots-and-recording) | Save a picture or a video of the session to your phone. |
 | [Privacy screen](Docs/UserGuide.md#privacy-screen) | Cover the PC's screen while you work, and block its keyboard and mouse. |
 | [Your PCs](Docs/UserGuide.md#your-pcs) | Names, favourites, search, home screen shortcuts and waking a sleeping PC. |
-| [Setup with a code](Docs/UserGuide.md#your-own-server) | The PC shows a QR code. Scan it, and a new phone knows your server and the PC. The password is never in it. |
+| [Setup with a code](Docs/UserGuide.md#your-own-server) | The PC shows a QR code. Scan it, and the phone connects without typing. A code works once, for two minutes. |
 | [Sign-in protection](Docs/UserGuide.md#sign-in-protection) | Two-factor codes, and saved passwords locked with your fingerprint. |
 | [Updates](Docs/UserGuide.md#updates) | The app finds new versions by itself and installs them with one tap. |
 | [Lost connections](Docs/UserGuide.md#lost-connections) | The session comes back by itself. On mobile data the picture adjusts to the network. |

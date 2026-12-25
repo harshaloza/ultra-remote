@@ -532,7 +532,8 @@ Checked: tests, the simulated PC, and a pretend mouse and keyboard on the sessio
 
 ## 0.7.0: setup with a QR code
 
-- The PC program shows `ultraremote:setup?v=1&id=..&host=..&key=..` as a QR code (`showPhoneSetupCode` in `dialog.dart`); the app reads it in `SetupCode.kt`. It holds the server's address, its public key and the PC's ID, never a password.
+- The PC program shows `ultraremote:setup?v=1&id=..&host=..&key=..&pass=..` as a QR code (`showPhoneSetupCode` in `dialog.dart`); the app reads it in `SetupCode.kt`. It holds the server's address, its public key and the PC's ID, never the PC's password.
 - The app doesn't register the link with Android, so a web page can't change the server. A code for another server than the one in use asks first. Codes without a valid 32-byte key are refused.
+- `pass` (`setup_pass.rs`) is 20 random characters that the PC accepts once, within two minutes; a new code replaces it. It is only in memory. After that the session's own later connections use it like a one-time password. Two-factor codes and the PC's other checks still apply, and a PC that accepts connections by click only makes none.
 - The scanner is `zxing-android-embedded` (Apache 2.0), which works without Google's services. The camera is only asked for when scanning.
 - Not checked yet: scanning a real screen with a real camera.

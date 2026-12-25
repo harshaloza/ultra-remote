@@ -2847,6 +2847,18 @@ impl Connection<'_> {
     }
 
     fn validate_password(&mut self, allow_permanent_password: bool) -> bool {
+        // Like a one-time password: gone now, but this session's later connections may use it.
+        if let Some(pass) =
+            hbb_common::setup_pass::take_if(|pass| self.validate_password_plain(pass))
+        {
+            self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::TemporaryPassword);
+            raii::AuthedConnID::update_or_insert_session(
+                self.session_key(),
+                Some(pass),
+                Some(false),
+            );
+            return true;
+        }
         if password::temporary_enabled() {
             let password = password::temporary_password();
             if self.validate_password_plain(&password) {

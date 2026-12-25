@@ -110,9 +110,9 @@ fun ConnectScreen(
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
 
-    fun open(id: String, password: String, toSave: String? = null, wasSaved: Boolean = false) {
+    fun open(id: String, password: String, toSave: String? = null, wasSaved: Boolean = false, scanned: Boolean = false) {
         vm.remember(id)
-        vm.offer(id, password, toSave, wasSaved)
+        vm.offer(id, password, toSave, wasSaved, scanned)
         vm.onPasswordChange("") // one-time passwords change after every session
         save = false
         onConnect(id)
@@ -204,7 +204,10 @@ fun ConnectScreen(
         // A saved password only goes by itself to a PC on the server it was used with.
         val sameServer = ConnectionManager.serverSet && !vm.needsQuestion(code)
         vm.useServer(code)
-        if (sameServer && vm.canLock.value && code.partnerId in vm.locked.value) {
+        if (code.pass.isNotEmpty()) {
+            vm.onPartnerIdChange(code.partnerId)
+            open(code.partnerId, code.pass, scanned = true)
+        } else if (sameServer && vm.canLock.value && code.partnerId in vm.locked.value) {
             vm.onPartnerIdChange(code.partnerId)
             unlock(code.partnerId)
         } else {

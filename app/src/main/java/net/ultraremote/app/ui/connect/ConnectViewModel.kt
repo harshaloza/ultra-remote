@@ -73,7 +73,7 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
     fun tell(notice: String) { _notices.trySend(notice) }
 
     /** Hands the password to the session about to open. @param toSave its locked form, kept only if the PC accepts it. */
-    fun offer(partnerId: String, password: String, toSave: String? = null, wasSaved: Boolean = false) {
+    fun offer(partnerId: String, password: String, toSave: String? = null, wasSaved: Boolean = false, scanned: Boolean = false) {
         ConnectionManager.offerPassword(password) { right ->
             if (right && toSave != null) {
                 vault.put(partnerId, toSave)
@@ -81,6 +81,8 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
             } else if (!right && wasSaved) {
                 vault.forget(partnerId)
                 tell("The PC didn't accept the saved password, so it was removed. Type the new one.")
+            } else if (!right && scanned) {
+                tell("That code was used already, or it is older than two minutes. Show a new one on the PC and scan it.")
             } else if (!right && toSave != null) {
                 tell("The password was wrong, so it was not saved.")
             }
