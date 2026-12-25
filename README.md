@@ -83,9 +83,10 @@ Select a feature for detailed instructions.
 The phone and the PC find each other through a small free server that you run yourself, for example on the PC. The app uses the fastest way that works:
 
 ```mermaid
-flowchart LR
+flowchart TB
     P["Phone"]
     subgraph H["Your PC"]
+        direction TB
         S["Your server"]
         U["Ultra Remote"]
         G["Web gate<br>(optional)"]
