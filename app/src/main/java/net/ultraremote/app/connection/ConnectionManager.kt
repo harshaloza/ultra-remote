@@ -3,6 +3,7 @@ package net.ultraremote.app.connection
 import net.ultraremote.app.protocol.ProtocolEngine
 import net.ultraremote.app.protocol.pc.PcProtocolEngine
 import net.ultraremote.app.session.SessionManager
+import net.ultraremote.app.transport.WebAddress
 
 /**
  * Factory/registry that wires a concrete [ProtocolEngine] into a [SessionManager].
@@ -17,6 +18,10 @@ object ConnectionManager {
     /** The server's public key (base64). Without it nobody could tell the right PC from a wrong one. */
     @Volatile
     var serverKey: String = ""
+
+    /** The same server from anywhere, without Tailscale on this phone. Null if the PC has not set that up. */
+    @Volatile
+    var web: WebAddress? = null
 
     val serverSet: Boolean get() = rendezvousHost.isNotBlank() && serverKey.isNotBlank()
 
@@ -41,7 +46,7 @@ object ConnectionManager {
     fun takePassword(): OfferedPassword = pendingPassword.also { pendingPassword = nothing }
 
     fun newSession(): SessionManager {
-        val engine: ProtocolEngine = PcProtocolEngine(rendezvousHost, serverKey, onMeteredNetwork)
+        val engine: ProtocolEngine = PcProtocolEngine(rendezvousHost, serverKey, web, onMeteredNetwork)
         return SessionManager(engine)
     }
 }

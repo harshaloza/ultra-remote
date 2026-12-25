@@ -1893,8 +1893,9 @@ void changeBot({Function()? callback}) async {
 }
 
 /// Shows the code that sets up a phone: the user's server, its public key, this
-/// PC's ID, and a pass that lets one phone in once. This PC's password is never
-/// in it. The phone app reads the code in SetupCode.kt.
+/// PC's ID, a pass that lets one phone in once, and the server's web address if
+/// there is one (web-gate/ in this repository). This PC's password is never in
+/// it. The phone app reads the code in SetupCode.kt.
 void showPhoneSetupCode() {
   gFFI.dialogManager.show((setState, close, context) {
     return CustomAlertDialog(
@@ -1947,6 +1948,8 @@ class _PhoneSetupCodeState extends State<_PhoneSetupCode> {
     if (host.endsWith(':21116')) host = host.substring(0, host.length - 6);
     final key = (await bind.mainGetOption(key: 'key')).trim();
     final id = (await bind.mainGetMyId()).trim();
+    final web = (await bind.mainGetOption(key: 'web-address')).trim();
+    final gate = (await bind.mainGetOption(key: 'web-gate-secret')).trim();
     final ready = host.isNotEmpty && key.isNotEmpty && id.isNotEmpty;
     // Started before the pass is made, so that it never seems to last longer.
     _age
@@ -1961,7 +1964,8 @@ class _PhoneSetupCodeState extends State<_PhoneSetupCode> {
           : 'ultraremote:setup?v=1&id=${Uri.encodeQueryComponent(id)}'
               '&host=${Uri.encodeQueryComponent(host)}'
               '&key=${Uri.encodeQueryComponent(key)}'
-              '${_hasPass ? '&pass=${Uri.encodeQueryComponent(pass)}' : ''}';
+              '${_hasPass ? '&pass=${Uri.encodeQueryComponent(pass)}' : ''}'
+              '${web.isNotEmpty && gate.isNotEmpty ? '&web=${Uri.encodeQueryComponent(web)}&gate=${Uri.encodeQueryComponent(gate)}' : ''}';
     });
     _timer?.cancel();
     if (_hasPass) {

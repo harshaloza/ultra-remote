@@ -8,7 +8,7 @@ import java.net.Socket
 
 /**
  * Plain TCP implementation of [Transport] with varint framing.
- * Used directly for the relay path and, once a hole-punch succeeds, for the direct P2P socket.
+ * Used for the servers and, through [P2pTransport], for a direct channel to the PC.
  */
 open class TcpTransport : Transport {
 
@@ -21,14 +21,11 @@ open class TcpTransport : Transport {
     /** Tries up to three times, because one lost attempt is common on mobile and long-distance links. */
     fun connect(host: String, port: Int, timeoutMs: Int = 5_000, readTimeoutMs: Int = 0) {
         val s = dial(host, port, timeoutMs)
-        s.tcpNoDelay = true
-        if (readTimeoutMs > 0) s.soTimeout = readTimeoutMs
-        socket = s
-        input = BufferedInputStream(s.getInputStream())
-        output = BufferedOutputStream(s.getOutputStream())
+        s.soTimeout = readTimeoutMs
+        adopt(s)
     }
 
-    private fun dial(host: String, port: Int, timeoutMs: Int): Socket {
+    protected fun dial(host: String, port: Int, timeoutMs: Int): Socket {
         var failure: IOException? = null
         repeat(3) {
             val s = Socket()
@@ -54,6 +51,16 @@ open class TcpTransport : Transport {
         input = BufferedInputStream(connected.getInputStream())
         output = BufferedOutputStream(connected.getOutputStream())
     }
+
+    protected fun sendRaw(bytes: ByteArray) {
+        val out = output ?: error("transport not connected")
+        synchronized(out) {
+            out.write(bytes)
+            out.flush()
+        }
+    }
+
+    protected fun readRaw(): Int = input?.read() ?: -1
 
     override fun sendFrame(body: ByteArray) {
         val out = output ?: error("transport not connected")

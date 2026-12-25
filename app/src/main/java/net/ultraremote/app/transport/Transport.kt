@@ -6,7 +6,7 @@ import java.io.Closeable
  * A bidirectional, length-framed byte channel to the peer or relay.
  *
  * The PC program frames every message with its [BytesCodec] header followed by the protobuf body. Both
- * [P2pTransport] and [RelayTransport] implement this identically, so the protocol engine is agnostic
+ * [P2pTransport] and [WebTransport] implement this identically, so the protocol engine is agnostic
  * to how the bytes actually travel.
  */
 interface Transport : Closeable {

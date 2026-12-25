@@ -22,14 +22,13 @@ import java.net.SocketTimeoutException
  * We announce a symmetric NAT, so the peer goes straight to a relay instead of hole-punching.
  */
 class RendezvousClient(
-    private val host: String,
-    private val port: Int = DEFAULT_PORT,
+    private val route: ServerRoute,
     private val clientVersion: String = CLIENT_VERSION,
     private val licenceKey: String = "",
 ) {
-    private val transport = TcpTransport()
+    private lateinit var transport: TcpTransport
 
-    fun open() = transport.connect(host, port)
+    fun open() { transport = route.idServer() }
 
     fun requestPunchHole(partnerId: String): PunchResult {
         require(partnerId.isNotBlank()) { "Partner ID must not be blank" }
@@ -114,7 +113,7 @@ class RendezvousClient(
         }
     }
 
-    fun close() = transport.close()
+    fun close() { if (::transport.isInitialized) transport.close() }
 
     sealed interface PunchResult {
         data class Direct(

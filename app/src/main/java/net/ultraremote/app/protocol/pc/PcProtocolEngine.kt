@@ -42,6 +42,7 @@ import net.ultraremote.app.sound.Microphone
 import net.ultraremote.app.sound.PhoneMicrophone
 import net.ultraremote.app.sound.SoundPlayer
 import net.ultraremote.app.transport.Transport
+import net.ultraremote.app.transport.WebAddress
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.random.Random
 
@@ -56,11 +57,12 @@ import kotlin.random.Random
 class PcProtocolEngine(
     rendezvousHost: String = "",
     serverKey: String = "",
+    web: WebAddress? = null,
     /** Checked at login: is the phone on mobile data (or another metered network)? */
     private val onMeteredNetwork: () -> Boolean = { false },
     private val newChannel: () -> SecureChannel = { PcSecureChannel() },
     private val openPeer: (peerId: String, stage: (SessionState, TransportKind, String) -> Unit) -> PeerConnector.Opened =
-        PeerConnector(rendezvousHost, serverKey).let { { id, stage -> it.open(id, stage) } },
+        PeerConnector(rendezvousHost, serverKey, web).let { { id, stage -> it.open(id, stage) } },
     clock: () -> Long = SystemClock::elapsedRealtime,
     newMicrophone: () -> Microphone = ::PhoneMicrophone,
 ) : ProtocolEngine {

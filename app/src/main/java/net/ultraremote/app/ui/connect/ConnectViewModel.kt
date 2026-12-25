@@ -97,9 +97,11 @@ class ConnectViewModel(app: Application) : AndroidViewModel(app) {
     fun useServer(code: SetupCode) {
         ConnectionManager.rendezvousHost = code.host
         ConnectionManager.serverKey = code.key
+        ConnectionManager.web = code.web
         SettingsStore(getApplication()).run {
             serverHost = code.host
             serverKey = code.key
+            web = code.web
         }
     }
 

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Saved passwords stay on this phone. Their key can't leave it, so a copy would be useless anyway. -->
+<!-- Saved passwords stay on this phone. Their key can't leave it, so a copy would be useless anyway. So does the web address with its secret. -->
 <full-backup-content>
-    <exclude domain="sharedpref" path="locked_passwords.xml" />
+    <exclude domain="sharedpref" path="locked_passwords.xml" /><exclude domain="sharedpref" path="web_address.xml" />
 </full-backup-content>

@@ -108,12 +108,19 @@ fun SettingsScreen(onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(8.dp))
+                ConnectionManager.web?.let {
+                    Note("Without Tailscale on this phone, it connects through ${it.host}.")
+                    Spacer(Modifier.height(8.dp))
+                }
                 Button(
                     colors = mainButton(), onClick = {
                         ConnectionManager.rendezvousHost = host
                         ConnectionManager.serverKey = key
                         store.serverHost = host
                         store.serverKey = key
+                        // It belonged to the server before; only a code brings one.
+                        ConnectionManager.web = null
+                        store.web = null
                         onBack()
                     },
                     enabled = changed && host.isNotBlank() && key.isNotBlank(),

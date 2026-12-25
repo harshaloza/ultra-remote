@@ -539,3 +539,12 @@ Checked: tests, the simulated PC, and a pretend mouse and keyboard on the sessio
 - The code's window asks once a second whether the pass is still open (`setup-pass-open`) and closes when a phone has used it. `PictureCode.kt` reads the code from a picture chosen with Android's own picker, which needs no permission.
 - Checked (2026-12-25, 12:47): a Galaxy A55 scanned the PC's screen and connected with the pass. With the finished build (13:17 and later), scanning by camera and from a photo both connected, and the code's window closed.
 - The ID server ended during the PC's standby, and Windows took that for a normal end. Both server tasks now also start every minute; a running server is left alone.
+
+## 0.8.0: without Tailscale on the phone
+
+- `web-gate/` is a small Rust program between Tailscale Funnel and the user's own servers. A phone sends `URG1`, `i` or `r`, and a 32-byte secret; the right one gets `K` and is connected through. See its README.
+- Why not open the servers: hbbs 1.1.16 passes `RequestRelay` on without checking the key, and trusts `X-Real-IP` from callers; hbbr checks a key only when started with `-k`.
+- The app (`ServerRoute.kt`, `WebTransport.kt`) tries the server directly for 1.5 s, and uses the web address only if that fails. The certificate must belong to the address. The secret is kept out of backups and logs.
+- The setup code has two new parts, `web` and `gate`, from the PC options `web-address` and `web-gate-secret`. Apps before 0.8.0 ignore them.
+- To the PC, every phone that comes through the gate has the address 127.0.0.1, so they share the limit on wrong passwords.
+- Checked on one PC (2026-12-25): app code, real gate, real servers, and the first message of the PC's encrypted handshake; the TLS check against a good and three bad certificates. Not checked yet: Funnel itself, its speed, and a phone on mobile data without Tailscale.

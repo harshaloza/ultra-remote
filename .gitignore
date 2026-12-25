@@ -18,3 +18,7 @@
 keystore.properties
 id_ed25519*
 .env
+
+# The web gate
+/web-gate/target/
+*.secret

@@ -1,0 +1,13 @@
+[package]
+name = "ultraremote-web-gate"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+description = "Lets only phones with the right secret reach your own Ultra Remote server from the internet"
+
+[dependencies]
+getrandom = "0.2"
+
+[profile.release]
+strip = true
+panic = "abort"

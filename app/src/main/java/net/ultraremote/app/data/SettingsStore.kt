@@ -2,6 +2,7 @@ package net.ultraremote.app.data
 
 import android.content.Context
 import net.ultraremote.app.input.PointerFeel
+import net.ultraremote.app.transport.WebAddress
 
 /**
  * Persists the rendezvous server host and key so they survive app restarts.
@@ -19,6 +20,12 @@ class SettingsStore(context: Context) {
     var serverKey: String
         get() = prefs.getString(KEY_KEY, "") ?: ""
         set(value) = prefs.edit().putString(KEY_KEY, value).apply()
+
+    /** In a file of its own, which is kept out of backups (data_extraction_rules.xml), because of its secret. */
+    private val webPrefs = context.getSharedPreferences("web_address", Context.MODE_PRIVATE)
+    var web: WebAddress?
+        get() = WebAddress.of(webPrefs.getString(KEY_WEB, "").orEmpty(), webPrefs.getString(KEY_WEB_SECRET, "").orEmpty())
+        set(value) = webPrefs.edit().run { if (value == null) clear() else putString(KEY_WEB, value.address).putString(KEY_WEB_SECRET, value.secret) }.apply()
 
     /** Play the PC's sound, except on mobile data, where it starts off every time. */
     var sound: Boolean
@@ -86,5 +93,7 @@ class SettingsStore(context: Context) {
         const val KEY_CLIPBOARD = "share_clipboard"
         const val KEY_HOST = "server_host"
         const val KEY_KEY = "server_key"
+        const val KEY_WEB = "address"
+        const val KEY_WEB_SECRET = "secret"
     }
 }

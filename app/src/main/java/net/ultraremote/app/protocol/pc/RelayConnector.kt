@@ -4,7 +4,6 @@ import android.util.Log
 import net.ultraremote.app.proto.ConnType
 import net.ultraremote.app.proto.RendezvousMessage
 import net.ultraremote.app.proto.RequestRelay
-import net.ultraremote.app.transport.TcpTransport
 import net.ultraremote.app.transport.Transport
 import java.util.UUID
 
@@ -23,29 +22,27 @@ object RelayConnector {
 
     private const val TAG = "UltraRemoteRelay"
     private const val RELAY_PORT = 21117
-    private const val RENDEZVOUS_PORT = 21116
 
     /**
+     * @param route the way to the ID server and the relay.
      * @param relayServer the relay from the rendezvous answer, as `host` or `host:port`.
      * @param preCoordinatedUuid the uuid from the initial `RelayResponse`. The peer has already been
      *        told to dial the relay with it, so connect at once: both sides must be at hbbr at the
      *        same time to pair. When null, ask the peer (through hbbs) to come to the relay first.
      */
     fun connect(
-        rendezvousHost: String,
+        route: ServerRoute,
         relayServer: String,
         peerId: String,
         licenceKey: String,
         preCoordinatedUuid: String?,
     ): Transport {
-        val (host, port) = relayAddress(relayServer, rendezvousHost)
         val uuid = preCoordinatedUuid?.ifEmpty { null }
-            ?: coordinate(rendezvousHost, relayServer.ifEmpty { host }, peerId, licenceKey)
+            ?: coordinate(route, relayServer.ifEmpty { route.host }, peerId, licenceKey)
 
-        val relay = TcpTransport()
+        // The host probes latency every few seconds, so a long silence means the link is dead.
+        val relay = route.relay(relayServer, readTimeoutMs = 20_000)
         try {
-            // The host probes latency every few seconds, so a long silence means the link is dead.
-            relay.connect(host, port, readTimeoutMs = 20_000)
             val create = RendezvousMessage.newBuilder()
                 .setRequestRelay(
                     RequestRelay.newBuilder()
@@ -60,16 +57,15 @@ object RelayConnector {
             relay.close()
             throw e
         }
-        Log.d(TAG, "relay channel open to $host:$port")
+        Log.d(TAG, "relay channel open, web=${route.isWeb}")
         return relay
     }
 
     /** Tell the peer to come to the relay and wait until it says it is there. Returns the uuid. */
-    private fun coordinate(rendezvousHost: String, relayServer: String, peerId: String, licenceKey: String): String {
+    private fun coordinate(route: ServerRoute, relayServer: String, peerId: String, licenceKey: String): String {
         val uuid = UUID.randomUUID().toString()
-        val hbbs = TcpTransport()
+        val hbbs = route.idServer(readTimeoutMs = 10_000)
         try {
-            hbbs.connect(rendezvousHost, RENDEZVOUS_PORT, readTimeoutMs = 10_000)
             val req = RendezvousMessage.newBuilder()
                 .setRequestRelay(
                     RequestRelay.newBuilder().setId(peerId).setUuid(uuid)

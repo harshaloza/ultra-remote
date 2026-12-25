@@ -33,6 +33,7 @@ class MainActivity : ComponentActivity(), PhysicalKeyHost {
         SettingsStore(this).let {
             ConnectionManager.rendezvousHost = it.serverHost
             ConnectionManager.serverKey = it.serverKey
+            ConnectionManager.web = it.web
         }
         // The application context, because this outlives the activity.
         val network = applicationContext.getSystemService(ConnectivityManager::class.java)

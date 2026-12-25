@@ -6,12 +6,13 @@ import net.ultraremote.app.domain.model.TransportKind
 import net.ultraremote.app.proto.IdPk
 import net.ultraremote.app.transport.P2pTransport
 import net.ultraremote.app.transport.Transport
+import net.ultraremote.app.transport.WebAddress
 
 /** The PC can't be verified, or could not be; trying again would be no better. */
 class UntrustedPc(message: String) : Exception(message)
 
 /** Finds a PC through the ID server and opens a channel to it: directly on the same network, else by relay. */
-class PeerConnector(private val rendezvousHost: String, private val key: String) {
+class PeerConnector(private val rendezvousHost: String, private val key: String, private val web: WebAddress? = null) {
 
     class Opened(val transport: Transport, val peerSignPk: ByteArray, val kind: TransportKind)
 
@@ -20,7 +21,8 @@ class PeerConnector(private val rendezvousHost: String, private val key: String)
         if (rendezvousHost.isBlank()) throw UntrustedPc("Add your server in Settings first.")
         if (key.isBlank()) throw UntrustedPc("Add your server's key in Settings first.")
         stage(SessionState.RESOLVING, TransportKind.NONE, "Finding the PC…")
-        val rendezvous = RendezvousClient(rendezvousHost, licenceKey = key)
+        val route = ServerRoute.find(rendezvousHost, web)
+        val rendezvous = RendezvousClient(route, licenceKey = key)
         val punch = try {
             rendezvous.open()
             rendezvous.requestPunchHole(peerId)
@@ -32,11 +34,11 @@ class PeerConnector(private val rendezvousHost: String, private val key: String)
         return when (punch) {
             is RendezvousClient.PunchResult.Failed -> error(punch.reason)
             is RendezvousClient.PunchResult.Relay ->
-                relay(verifiedKey(punch.peerSignPk, peerId), punch.relayServer, punch.uuid, peerId, stage)
+                relay(route, verifiedKey(punch.peerSignPk, peerId), punch.relayServer, punch.uuid, peerId, stage)
             is RendezvousClient.PunchResult.Direct -> {
                 val pk = verifiedKey(punch.peerSignPk, peerId)
                 direct(punch, stage)?.let { Opened(it, pk, TransportKind.DIRECT_P2P) }
-                    ?: relay(pk, punch.relayServer, null, peerId, stage)
+                    ?: relay(route, pk, punch.relayServer, null, peerId, stage)
             }
         }
     }
@@ -62,13 +64,13 @@ class PeerConnector(private val rendezvousHost: String, private val key: String)
     }
 
     private fun relay(
-        peerSignPk: ByteArray, relayServer: String, uuid: String?, peerId: String,
+        route: ServerRoute, peerSignPk: ByteArray, relayServer: String, uuid: String?, peerId: String,
         stage: (SessionState, TransportKind, String) -> Unit,
     ): Opened {
-        stage(SessionState.RELAY_FALLBACK, TransportKind.RELAY, "Connecting through the server…")
+        stage(SessionState.RELAY_FALLBACK, TransportKind.RELAY, if (route.isWeb) "Connecting over the internet…" else "Connecting through the server…")
         val t = try {
             RelayConnector.connect(
-                rendezvousHost = rendezvousHost,
+                route = route,
                 relayServer = relayServer,
                 peerId = peerId,
                 licenceKey = key,

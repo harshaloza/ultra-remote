@@ -12,6 +12,7 @@ This folder is a modified copy of [RustDesk](https://github.com/rustdesk/rustdes
 - The name people see. It is `UltraRemote` where a space is not allowed (the app's internal name, which also
   names its settings folder and link type) and `Ultra Remote` elsewhere. The program file is `UltraRemote.exe`.
 - The icons, which are now Ultra Remote's own.
+- The setup code can also hold the web address and secret of the optional [web gate](../web-gate/README.md).
 - The About page, the "Powered by" line and the file details. RustDesk's website, pricing, download and privacy
   links are gone; Website opens this project, and the server tip opens Settings > Network.
 - The names of the program's own files: `libultraremote.dll`, `RuntimeBroker_ultraremote.exe`.
