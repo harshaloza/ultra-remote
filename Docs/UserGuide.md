@@ -104,4 +104,6 @@ Ultra Remote only works with your own server; nothing is filled in.
 2. On the PC, open **Settings > Network** and enter the server's address and public key.
 3. Set up each phone with a code: on the PC, click the code symbol beside the ID. In the app, tap **Scan the code**, or the code symbol in the ID field. The app then knows your server and connects without a password. A code lets one phone in once and runs out after two minutes; only show it to people you trust. The PC's window closes when the phone is in. To use a screenshot or photo of the code instead of the camera, tap **Use a picture**. Your PC's password is never in it, so you type that the next time. If the PC is set to accept every connection by a click, the code only holds the server and the ID. You can also type the address and key in the app under **Settings**. Without the key the app and the PC program refuse to connect.
 
+**Without Tailscale on the phone:** the optional [web gate](../web-gate/README.md) gives your server a guarded address on the internet. The setup code then holds that too, and the app uses it only when it can't reach the server directly. It is slower than a direct connection.
+
 Never share the server's private key (`id_ed25519`).
