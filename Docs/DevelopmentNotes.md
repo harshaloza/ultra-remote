@@ -537,5 +537,5 @@ Checked: tests, the simulated PC, and a pretend mouse and keyboard on the sessio
 - `pass` (`setup_pass.rs`) is 20 random characters that the PC accepts once, within two minutes; a new code replaces it. It is only in memory. After that the session's own later connections use it like a one-time password. Two-factor codes and the PC's other checks still apply, and a PC that accepts connections by click only makes none.
 - The scanner is `zxing-android-embedded` (Apache 2.0), which works without Google's services. The camera is only asked for when scanning.
 - The code's window asks once a second whether the pass is still open (`setup-pass-open`) and closes when a phone has used it. `PictureCode.kt` reads the code from a picture chosen with Android's own picker, which needs no permission.
-- Checked (2026-12-25, 12:47): a Galaxy A55 scanned the PC's screen and connected with the pass.
+- Checked (2026-12-25, 12:47): a Galaxy A55 scanned the PC's screen and connected with the pass. With the finished build (13:17 and later), scanning by camera and from a photo both connected, and the code's window closed.
 - The ID server ended during the PC's standby, and Windows took that for a normal end. Both server tasks now also start every minute; a running server is left alone.
